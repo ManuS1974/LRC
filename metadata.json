@@ -1,0 +1,6 @@
+{
+  "name": "Limba română corectă (LRC)",
+  "description": "Pagină interactivă dedicată studiului normelor limbii române actuale: exerciții, abateri lingvistice frecvente, acces DOOM 3 și teste-grilă explicate.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
