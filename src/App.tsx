@@ -38,10 +38,11 @@ interface CoverSearchMatch {
 
 export function App() {
   const [view, setView] = useState<ViewMode>('home');
+  const [lastLessonView, setLastLessonView] = useState<'abateri' | 'greseli'>('abateri');
   const [homeSearch, setHomeSearch] = useState('');
   const [viewerInitQuery, setViewerInitQuery] = useState('');
   const [viewerInitSectionId, setViewerInitSectionId] = useState<string | null>(null);
-  const [initialGameId, setInitialGameId] = useState<GameId | null>(null);
+  const [activeGameId, setActiveGameId] = useState<GameId | null>(null);
 
   const [heroImgError, setHeroImgError] = useState(false);
   const [accentImgError, setAccentImgError] = useState(false);
@@ -209,15 +210,17 @@ export function App() {
     if (match.kind === 'abatere') {
       setViewerInitSectionId(match.sectionId ?? null);
       setViewerInitQuery(match.queryToForward ?? '');
+      setLastLessonView('abateri');
       setView('abateri');
       window.scrollTo({ top: 0 });
     } else if (match.kind === 'greseala') {
       setViewerInitSectionId(null);
       setViewerInitQuery(match.queryToForward ?? '');
+      setLastLessonView('greseli');
       setView('greseli');
       window.scrollTo({ top: 0 });
     } else if (match.kind === 'joc') {
-      setInitialGameId(match.gameId ?? null);
+      setActiveGameId(match.gameId ?? null);
       setView('games');
       window.scrollTo({ top: 0 });
     }
@@ -227,15 +230,23 @@ export function App() {
     setView('home');
     setViewerInitQuery('');
     setViewerInitSectionId(null);
-    setInitialGameId(null);
     window.scrollTo({ top: 0 });
   };
 
   const handleNavigate = (dest: Exclude<MainSection, 'home'>) => {
     setViewerInitQuery('');
     setViewerInitSectionId(null);
-    setInitialGameId(null);
+    if (dest === 'abateri' || dest === 'greseli') {
+      setLastLessonView(dest);
+    }
     setView(dest);
+  };
+
+  const handleExitGamesToLessons = () => {
+    setViewerInitQuery('');
+    setViewerInitSectionId(null);
+    setView(lastLessonView);
+    window.scrollTo({ top: 0 });
   };
 
   let activeContent: React.ReactNode;
@@ -264,10 +275,11 @@ export function App() {
     activeContent = (
       <GamesModule
         onBack={handleReturnHome}
-        onNavigate={handleNavigate}
+        onExitToLessons={handleExitGamesToLessons}
         isDark={isDark}
         onSetDark={setIsDark}
-        initialGameId={initialGameId}
+        activeGame={activeGameId}
+        onChangeActiveGame={setActiveGameId}
       />
     );
   } else if (view === 'quiz') {

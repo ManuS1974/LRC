@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Gamepad2,
+  Lightbulb,
   RefreshCw,
   Scale,
   Scissors,
   Sparkles,
   Trophy,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -23,7 +28,6 @@ import {
 import { ScrollNavControls } from './ScrollNavControls';
 import { AppHeader } from './AppHeader';
 import { AppTitleBanner } from './AppTitleBanner';
-import { MainNavGrid, MainSection } from './MainNavGrid';
 import surgeonImg from '../assets/images/game_chirurg_pleonasm_1797594546742.jpg';
 import pearlsImg from '../assets/images/game_perle_comice_1797594544510.jpg';
 import alchemistImg from '../assets/images/game_alchimist_cuvinte_1797594545825.jpg';
@@ -31,12 +35,125 @@ import cultismsImg from '../assets/images/game_vanator_cultisme_1797594544347.jp
 
 export type GameId = 'surgeon' | 'pearls' | 'alchemist' | 'cultisms';
 
+export interface GameLastPerformance {
+  score: number;
+  maxScore: number;
+  correctCount: number;
+  partialCount: number;
+  totalRounds: number;
+  hintsUsed: number;
+}
+
+/* ---------- PER-ROUND SAVED HISTORY TYPES (supports ArrowLeft review!) ---------- */
+interface SurgeonRoundState {
+  snipped: number[];
+  checked: boolean;
+  evalStatus: 'full' | 'partial' | 'wrong' | null;
+  roundPoints: number;
+  hintActive: boolean;
+}
+
+interface PearlsRoundState {
+  phase: 'detect' | 'fix' | 'result';
+  roundOutcome: 'full' | 'partial' | 'wrong' | null;
+  pickedFix: number | null;
+  roundPoints: number;
+  hintActive: boolean;
+}
+
+interface AlchemistRoundState {
+  picked: 0 | 1 | null;
+  roundPoints: number;
+  hintActive: boolean;
+}
+
+interface CultismRoundState {
+  picked: number | null;
+  eliminatedIndices: number[];
+  attemptsUsed: number;
+  roundOutcome: 'full' | 'partial' | 'wrong' | null;
+  roundPoints: number;
+  hintActive: boolean;
+}
+
+interface SavedSessionBase<R> {
+  roundIds: string[];
+  index: number;
+  score: number;
+  correctCount: number;
+  partialCount: number;
+  hintsUsed: number;
+  streak: number;
+  bestStreak: number;
+  done: boolean;
+  roundStates: Record<number, R>;
+  orderSeed?: number;
+}
+
+type SavedSurgeonSession = SavedSessionBase<SurgeonRoundState>;
+type SavedPearlsSession = SavedSessionBase<PearlsRoundState>;
+type SavedAlchemistSession = SavedSessionBase<AlchemistRoundState>;
+type SavedCultismSession = SavedSessionBase<CultismRoundState>;
+
+type AnySavedSession =
+  | SavedSurgeonSession
+  | SavedPearlsSession
+  | SavedAlchemistSession
+  | SavedCultismSession;
+
+const STORAGE_RECORDS_KEY = 'lrc-game-records';
+const STORAGE_LAST_KEY = 'lrc-game-last-scores';
+const STORAGE_SESSIONS_KEY = 'lrc-game-sessions-v2';
+
+function readStorageJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorageJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota / sandbox restrictions
+  }
+}
+
+function loadSavedSession<T>(gameId: GameId): T | null {
+  const all = readStorageJson<Partial<Record<GameId, AnySavedSession>>>(
+    STORAGE_SESSIONS_KEY,
+    {}
+  );
+  return (all[gameId] as T | undefined) ?? null;
+}
+
+function persistSavedSession(gameId: GameId, session: AnySavedSession | null) {
+  const all = readStorageJson<Partial<Record<GameId, AnySavedSession>>>(
+    STORAGE_SESSIONS_KEY,
+    {}
+  );
+  if (session === null) {
+    delete all[gameId];
+  } else {
+    all[gameId] = session;
+  }
+  writeStorageJson(STORAGE_SESSIONS_KEY, all);
+}
+
+function clearAllActiveSessions() {
+  writeStorageJson(STORAGE_SESSIONS_KEY, {});
+}
+
 interface GamesModuleProps {
   onBack: () => void;
-  onNavigate: (dest: Exclude<MainSection, 'home'>) => void;
+  onExitToLessons: () => void;
   isDark: boolean;
   onSetDark: (dark: boolean) => void;
-  initialGameId?: GameId | null;
+  activeGame: GameId | null;
+  onChangeActiveGame: (gameId: GameId | null) => void;
 }
 
 function jumpToElement(el: HTMLElement | null) {
@@ -58,6 +175,8 @@ export interface GameMeta {
   title: string;
   subtitle: string;
   description: string;
+  instructions: string;
+  scoringSummary: string;
   roundsPerSession: number;
   pointsPerRound: number;
 }
@@ -66,9 +185,13 @@ export const GAMES_CATALOG: GameMeta[] = [
   {
     id: 'surgeon',
     title: 'Chirurgul de pleonasme',
-    subtitle: 'Eliminarea redundanței',
+    subtitle: 'Intervenții chirurgicale pe expresii',
     description:
-      'Identificați și eliminați din expresii cuvintele redundante sau contradictorii (precum „roșii pomodoro” ori „panaceu universal”).',
+      'Analizați fiecare expresie cu ochi de chirurg: tăiați cuvintele de prisos ori incompatibile sau confirmați cu „Totul OK” dacă enunțul este corect.',
+    instructions:
+      'Faceți clic pe cuvintele care trebuie eliminate și apăsați „Elimină”, ori apăsați „Totul OK” dacă expresia este corectă. Puteți cere un indiciu înainte de verificare și puteți reveni cu săgeata la stânga la cazurile rezolvate.',
+    scoringSummary:
+      '15 p integral (decizie exactă) · 7 p parțial (selecție parțial corectă ori cu cel mult un cuvânt în plus) · Indiciu: -5 p.',
     roundsPerSession: 6,
     pointsPerRound: 15,
   },
@@ -78,6 +201,10 @@ export const GAMES_CATALOG: GameMeta[] = [
     subtitle: 'Structuri involuntar comice',
     description:
       'Recunoașteți enunțurile cu efect involuntar comic (de tipul „a recidivat cu note de 10” sau „riscă să câștige”) și alegeți formularea corectă.',
+    instructions:
+      'Pasul 1: decideți dacă enunțul este corect sau conține o eroare comică. Pasul 2 (pentru enunțuri greșite): alegeți formularea literară firească. Puteți reveni cu săgeata la stânga la enunțurile rezolvate anterior.',
+    scoringSummary:
+      '15 p integral (verdict și corectare exacte) · 5 p parțial (eroare detectată, dar înlocuire greșită) · Indiciu: -5 p.',
     roundsPerSession: 7,
     pointsPerRound: 15,
   },
@@ -87,6 +214,10 @@ export const GAMES_CATALOG: GameMeta[] = [
     subtitle: 'Paronime și etimologii populare',
     description:
       'Așezați pe talerul potrivit forma literară corectă, evitând confuziile paronimice și etimologiile populare.',
+    instructions:
+      'Citiți propoziția cu spațiul liber și alegeți dintre cele două cuvinte forma corectă conform DOOM 3. Puteți folosi un indiciu sau reveni cu săgeata la stânga pentru a reciti explicațiile rundelor anterioare.',
+    scoringSummary:
+      '15 p integral (răspuns corect fără indiciu) · 10 p parțial (răspuns corect după indiciu) · Indiciu: -5 p.',
     roundsPerSession: 7,
     pointsPerRound: 15,
   },
@@ -96,6 +227,10 @@ export const GAMES_CATALOG: GameMeta[] = [
     subtitle: 'De la exprimare prețioasă la exprimare firească',
     description:
       'Înlocuiți formulele pretențioase și calcurile (precum „în locație” sau „s-a focusat”) cu exprimarea firească în limba română.',
+    instructions:
+      'Analizați formula pretențioasă evidențiată și alegeți varianta firească și corectă. La o primă alegere greșită primiți a doua încercare cu punctaj parțial și puteți reveni cu săgeata la stânga la replicile anterioare.',
+    scoringSummary:
+      '15 p integral (din prima încercare) · 7 p parțial (din a doua încercare) · Indiciu: -4 p.',
     roundsPerSession: 6,
     pointsPerRound: 15,
   },
@@ -110,7 +245,18 @@ function shufflePick<T>(items: T[], count: number): T[] {
   return arr.slice(0, count);
 }
 
-function playTone(enabled: boolean, kind: 'good' | 'bad' | 'win' | 'snip') {
+function deterministicShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let s = (seed + 1) * 9301 + 49297;
+  for (let i = arr.length - 1; i > 0; i--) {
+    s = (s * 9301 + 49297) % 233280;
+    const j = s % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function playTone(enabled: boolean, kind: 'good' | 'partial' | 'bad' | 'win' | 'snip') {
   if (!enabled || typeof window === 'undefined') return;
   try {
     const AudioCtx =
@@ -121,7 +267,12 @@ function playTone(enabled: boolean, kind: 'good' | 'bad' | 'win' | 'snip') {
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
 
-    const beep = (freq: number, start: number, duration: number, type: OscillatorType = 'sine') => {
+    const beep = (
+      freq: number,
+      start: number,
+      duration: number,
+      type: OscillatorType = 'sine'
+    ) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
@@ -139,6 +290,9 @@ function playTone(enabled: boolean, kind: 'good' | 'bad' | 'win' | 'snip') {
     } else if (kind === 'good') {
       beep(523.25, 0, 0.12);
       beep(659.25, 0.09, 0.16);
+    } else if (kind === 'partial') {
+      beep(440, 0, 0.11);
+      beep(523.25, 0.09, 0.14);
     } else if (kind === 'bad') {
       beep(240, 0, 0.14, 'triangle');
       beep(195, 0.11, 0.18, 'triangle');
@@ -157,297 +311,447 @@ function playTone(enabled: boolean, kind: 'good' | 'bad' | 'win' | 'snip') {
 
 export const GamesModule: React.FC<GamesModuleProps> = ({
   onBack,
-  onNavigate,
+  onExitToLessons,
   isDark,
   onSetDark,
-  initialGameId = null,
+  activeGame,
+  onChangeActiveGame,
 }) => {
-  const [activeGame, setActiveGame] = useState<GameId | null>(initialGameId);
-  const [searchQuery, setSearchQuery] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [previewGameId, setPreviewGameId] = useState<GameId | null>(null);
+  const [restartTokens, setRestartTokens] = useState<Partial<Record<GameId, number>>>({});
+  const [showExitWarning, setShowExitWarning] = useState(false);
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
-  const [bestScores, setBestScores] = useState<Record<string, number>>(() => {
-    try {
-      const raw = localStorage.getItem('lrc-game-records');
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [bestScores, setBestScores] = useState<Record<string, number>>(() =>
+    readStorageJson<Record<string, number>>(STORAGE_RECORDS_KEY, {})
+  );
+  const [lastScores, setLastScores] = useState<Partial<Record<GameId, GameLastPerformance>>>(
+    () => readStorageJson<Partial<Record<GameId, GameLastPerformance>>>(STORAGE_LAST_KEY, {})
+  );
+  const [savedSessions, setSavedSessions] = useState<Partial<Record<GameId, AnySavedSession>>>(
+    () => readStorageJson<Partial<Record<GameId, AnySavedSession>>>(STORAGE_SESSIONS_KEY, {})
+  );
 
-  const gameContentRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const activeAreaRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (initialGameId) {
-      setActiveGame(initialGameId);
-    }
-    const id = window.setTimeout(() => jumpToElement(gameContentRef.current), 30);
-    return () => window.clearTimeout(id);
-  }, [initialGameId]);
+  const refreshSavedSessions = () => {
+    setSavedSessions(
+      readStorageJson<Partial<Record<GameId, AnySavedSession>>>(STORAGE_SESSIONS_KEY, {})
+    );
+  };
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-
-  const filteredGames = useMemo(() => {
-    if (!normalizedQuery) return GAMES_CATALOG;
-    return GAMES_CATALOG.filter((game) => {
-      if (
-        game.title.toLowerCase().includes(normalizedQuery) ||
-        game.subtitle.toLowerCase().includes(normalizedQuery) ||
-        game.description.toLowerCase().includes(normalizedQuery)
-      ) {
-        return true;
-      }
-      if (game.id === 'surgeon') {
-        return SURGEON_ROUNDS.some(
-          (r) =>
-            r.tokens.join(' ').toLowerCase().includes(normalizedQuery) ||
-            r.healthyResult.toLowerCase().includes(normalizedQuery)
-        );
-      }
-      if (game.id === 'pearls') {
-        return COMIC_PEARL_ROUNDS.some(
-          (r) =>
-            r.headline.toLowerCase().includes(normalizedQuery) ||
-            r.explanation.toLowerCase().includes(normalizedQuery)
-        );
-      }
-      if (game.id === 'alchemist') {
-        return ALCHEMIST_ROUNDS.some(
-          (r) =>
-            r.options.some((opt) => opt.toLowerCase().includes(normalizedQuery)) ||
-            r.sentenceBefore.toLowerCase().includes(normalizedQuery) ||
-            r.sentenceAfter.toLowerCase().includes(normalizedQuery)
-        );
-      }
-      return CULTISM_ROUNDS.some(
-        (r) =>
-          r.pompousSentence.toLowerCase().includes(normalizedQuery) ||
-          r.highlightedSnobbery.toLowerCase().includes(normalizedQuery) ||
-          r.options.some((opt) => opt.toLowerCase().includes(normalizedQuery))
-      );
+  const recordPerformance = (gameId: GameId, perf: GameLastPerformance) => {
+    setLastScores((prev) => {
+      const updated = { ...prev, [gameId]: perf };
+      writeStorageJson(STORAGE_LAST_KEY, updated);
+      return updated;
     });
-  }, [normalizedQuery]);
 
-  const recordBestScore = (gameId: GameId, score: number) => {
     setBestScores((prev) => {
       const current = prev[gameId] ?? 0;
-      if (score <= current) return prev;
-      const updated = { ...prev, [gameId]: score };
-      try {
-        localStorage.setItem('lrc-game-records', JSON.stringify(updated));
-      } catch {
-        // ignore storage errors
-      }
+      if (perf.score <= current) return prev;
+      const updated = { ...prev, [gameId]: perf.score };
+      writeStorageJson(STORAGE_RECORDS_KEY, updated);
       return updated;
     });
   };
 
-  const handleSelectGame = (gameId: GameId) => {
-    setActiveGame(gameId);
-    window.setTimeout(() => jumpToElement(gameContentRef.current), 30);
-  };
-
-  const handleNavClick = (dest: Exclude<MainSection, 'home'>) => {
-    if (dest === 'games') {
-      setActiveGame(null);
-      setSearchQuery('');
-      window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
+  const handleClickGameBox = (gameId: GameId) => {
+    refreshSavedSessions();
+    if (activeGame === gameId) {
+      setPreviewGameId(gameId);
+      window.setTimeout(() => jumpToElement(previewRef.current), 20);
       return;
     }
-    onNavigate(dest);
+    if (activeGame !== null) {
+      onChangeActiveGame(null);
+    }
+    setPreviewGameId(gameId);
+    window.setTimeout(() => jumpToElement(previewRef.current), 30);
   };
 
+  const handleStartOrRestart = (gameId: GameId) => {
+    if (activeGame === gameId) {
+      // Restart current game fresh
+      persistSavedSession(gameId, null);
+      refreshSavedSessions();
+      setPreviewGameId(gameId);
+      setRestartTokens((prev) => ({
+        ...prev,
+        [gameId]: (prev[gameId] ?? 0) + 1,
+      }));
+      return;
+    }
+
+    const existing = loadSavedSession<AnySavedSession>(gameId);
+    if (existing?.done) {
+      persistSavedSession(gameId, null);
+    }
+    refreshSavedSessions();
+    setPreviewGameId(gameId);
+    onChangeActiveGame(gameId);
+  };
+
+  const handleSwitchToMenu = () => {
+    if (activeGame) {
+      const existing = loadSavedSession<AnySavedSession>(activeGame);
+      if (existing?.done) {
+        persistSavedSession(activeGame, null);
+      }
+    }
+    refreshSavedSessions();
+    setPreviewGameId(null);
+    onChangeActiveGame(null);
+    window.setTimeout(() => jumpToElement(previewRef.current), 20);
+  };
+
+  const hasStartedAnyGame = useMemo(() => {
+    if (activeGame !== null) return true;
+    return Object.values(savedSessions).some(
+      (s) =>
+        Boolean(s) &&
+        !s?.done &&
+        ((s?.index ?? 0) > 0 || (s?.score ?? 0) > 0 || (s?.hintsUsed ?? 0) > 0)
+    );
+  }, [activeGame, savedSessions]);
+
+  const handleRequestExitToLessons = () => {
+    if (hasStartedAnyGame) {
+      setShowExitWarning(true);
+    } else {
+      onExitToLessons();
+    }
+  };
+
+  const handleConfirmExitToLessons = () => {
+    // Reset present session score & active game progress so returning to lessons alters nothing fraudulently
+    if (activeGame) {
+      setLastScores((prev) => {
+        const updated = { ...prev };
+        delete updated[activeGame];
+        writeStorageJson(STORAGE_LAST_KEY, updated);
+        return updated;
+      });
+    }
+    clearAllActiveSessions();
+    setSavedSessions({});
+    setPreviewGameId(null);
+    setShowExitWarning(false);
+    onChangeActiveGame(null);
+    onExitToLessons();
+  };
+
+  const displayedGameId = activeGame ?? previewGameId;
+  const displayedMeta = displayedGameId
+    ? GAMES_CATALOG.find((g) => g.id === displayedGameId) ?? null
+    : null;
+
   return (
-    <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors">
+    <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors flex flex-col">
+      {/* Header in Jocuri: fără butoane principale, fără bara de căutare, fără DOOM3, fără întoarcere, cu enunț creativ/amuzant centrat */}
       <AppHeader
         onGoHome={onBack}
         isDark={isDark}
         onSetDark={onSetDark}
-        searchValue={searchQuery}
-        onSearchChange={(val) => {
-          setSearchQuery(val);
-          if (activeGame && val.trim()) {
-            setActiveGame(null);
-          }
-          if (val.trim()) {
-            window.setTimeout(() => jumpToElement(gameContentRef.current), 30);
-          }
-        }}
+        hideSearchAndDoom={true}
+        disableHomeLink={true}
+        centerMotto="Laboratorul de vorbe cu haz: intră vorba încurcată, iese româna curată!"
         showSoundToggle={true}
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled((s) => !s)}
       />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-8 pb-8">
+      <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 pb-8 flex-1 flex flex-col">
         <AppTitleBanner compact />
 
-        <div className="pb-4 mb-4 border-b border-[#DED7CA] dark:border-[#332D27]">
-          <MainNavGrid activeSection="games" onNavigate={handleNavClick} />
-        </div>
-
-        {/* Compact 4-Column Game Sub-Buttons */}
-        <div className="pb-5 mb-5 border-b border-[#DED7CA] dark:border-[#332D27]">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {/* Casetele cu imaginea și numele fiecărui joc */}
+        <section
+          aria-label="Alege jocul"
+          className="pb-5 mb-5 border-b border-[#DED7CA] dark:border-[#332D27]"
+        >
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {GAMES_CATALOG.map((game) => {
-              const isActive = activeGame === game.id;
+              const isPlaying = activeGame === game.id;
+              const isSelected = displayedGameId === game.id;
               return (
                 <button
                   key={game.id}
                   type="button"
-                  onClick={() => handleSelectGame(game.id)}
-                  aria-pressed={isActive}
-                  className={`w-full px-2.5 py-2 min-h-[40px] rounded-md border text-xs sm:text-sm font-medium text-center flex items-center justify-center leading-tight transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
-                    isActive
-                      ? 'bg-[#7C1D26] dark:bg-[#9E2A35] border-[#64151D] dark:border-[#B23B46] text-white'
+                  onClick={() => handleClickGameBox(game.id)}
+                  aria-pressed={isSelected}
+                  className={`group w-full rounded-lg border overflow-hidden flex flex-col text-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
+                    isPlaying
+                      ? 'bg-[#7C1D26] dark:bg-[#9E2A35] border-[#64151D] dark:border-[#B23B46] text-[#FBF9F5]'
+                      : isSelected
+                      ? 'bg-[#F2EDE4] dark:bg-[#28231F] border-[#7C1D26] dark:border-[#E06C78] text-[#7C1D26] dark:text-[#F09BA3]'
                       : 'bg-white dark:bg-[#1D1A17] border-[#D6CEBE] dark:border-[#332D27] text-[#1C1917] dark:text-[#F5F2EB] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F]'
                   }`}
                 >
-                  <span>{game.title}</span>
+                  <div className="w-full h-24 sm:h-28 bg-[#EBE5DA] dark:bg-[#25211D] overflow-hidden shrink-0">
+                    {!imgErrors[game.id] ? (
+                      <img
+                        src={GAME_IMAGES[game.id]}
+                        alt={`Ilustrație pentru jocul ${game.title}`}
+                        referrerPolicy="no-referrer"
+                        draggable={false}
+                        onError={() =>
+                          setImgErrors((prev) => ({ ...prev, [game.id]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Gamepad2
+                          className="w-8 h-8 text-[#7C1D26] dark:text-[#E06C78]"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 px-2.5 py-2.5 flex items-center justify-center min-h-[48px]">
+                    <span className="font-serif text-sm sm:text-base font-semibold leading-tight">
+                      {game.title}
+                    </span>
+                  </div>
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
 
-        <div ref={gameContentRef} className="scroll-mt-16">
-          {!activeGame ? (
-            <div>
-              <div className="pb-6 border-b border-[#DED7CA] dark:border-[#332D27]">
-                <p className="text-xs tracking-widest uppercase text-[#78716C] dark:text-[#A39A8E] mb-1.5">
-                  Atelier ludic de exprimare corectă
+        {/* Instrucțiunile + butonul „(Re)Începe” apar după apăsarea casetei și rămân scrise până la ieșirea din acel joc */}
+        <div ref={previewRef} className="scroll-mt-16">
+          {displayedMeta && (
+            <div className="mb-6 bg-white dark:bg-[#1D1A17] border border-[#7C1D26]/40 dark:border-[#E06C78]/40 rounded-lg p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
+                    {displayedMeta.subtitle} · {displayedMeta.roundsPerSession} runde ·{' '}
+                    {displayedMeta.roundsPerSession * displayedMeta.pointsPerRound} p max
+                  </p>
+                  <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
+                    {displayedMeta.title}
+                  </h2>
+                </div>
+                {!activeGame && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewGameId(null)}
+                    aria-label="Închide instrucțiunile jocului"
+                    className="p-1.5 text-[#78716C] dark:text-[#A39A8E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB] rounded cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                {displayedMeta.description}
+              </p>
+
+              <div className="rounded-md bg-[#FBF9F5] dark:bg-[#25211D] border border-[#EBE5DA] dark:border-[#332D27] p-3.5 space-y-2 text-xs sm:text-sm leading-relaxed">
+                <p className="text-[#292524] dark:text-[#E7E2D8] text-justify">
+                  <strong className="text-[#7C1D26] dark:text-[#E06C78]">
+                    Instrucțiuni:
+                  </strong>{' '}
+                  {displayedMeta.instructions}
                 </p>
-                <h2 className="font-serif text-[clamp(1.5rem,3.2vw,2.1rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight">
-                  Jocuri lingvistice
-                </h2>
-                <p className="mt-3 text-[15px] leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
-                  Patru jocuri interactive ilustrate pentru exersarea normei literare:
-                  eliminarea pleonasmelor, recunoașterea structurilor involuntar comice,
-                  diferențierea paronimelor și evitarea cultismelor.
+                <p className="text-[#57534E] dark:text-[#B8B0A4] text-justify">
+                  <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
+                    Punctaj și indiciu:
+                  </strong>{' '}
+                  {displayedMeta.scoringSummary}
                 </p>
               </div>
 
-              {filteredGames.length === 0 ? (
-                <div className="mt-8 py-12 text-center text-sm text-[#57534E] dark:text-[#B8B0A4] border border-[#DED7CA] dark:border-[#332D27] rounded-lg bg-[#F2EDE4]/40 dark:bg-[#1D1A17]">
-                  Nu s-a găsit niciun joc care să corespundă căutării.
+              {/* Butonul „(Re)Începe” apare imediat DUPĂ instrucțiunile jocului și rămâne vizibil până la ieșirea din joc */}
+              <div className="pt-3 border-t border-[#EBE5DA] dark:border-[#2C2722] flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 text-xs text-[#57534E] dark:text-[#B8B0A4] tabular-nums">
+                  <div>
+                    <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
+                      Ultima performanță:
+                    </strong>{' '}
+                    {lastScores[displayedMeta.id]
+                      ? `${lastScores[displayedMeta.id]?.score} / ${
+                          lastScores[displayedMeta.id]?.maxScore
+                        } p (${lastScores[displayedMeta.id]?.correctCount} int.${
+                          (lastScores[displayedMeta.id]?.partialCount ?? 0) > 0
+                            ? `, ${lastScores[displayedMeta.id]?.partialCount} parț.`
+                            : ''
+                        })`
+                      : 'Niciuna încă'}
+                  </div>
+                  <div>
+                    {(() => {
+                      const prog = savedSessions[displayedMeta.id];
+                      const activeProg =
+                        Boolean(prog) &&
+                        !prog?.done &&
+                        ((prog?.index ?? 0) > 0 ||
+                          (prog?.score ?? 0) > 0 ||
+                          (prog?.hintsUsed ?? 0) > 0);
+                      if (activeProg && prog) {
+                        return (
+                          <span className="text-[#7C1D26] dark:text-[#E06C78] font-medium">
+                            În desfășurare: {prog.score} p (runda{' '}
+                            {Math.min(prog.index + 1, displayedMeta.roundsPerSession)} /{' '}
+                            {displayedMeta.roundsPerSession})
+                          </span>
+                        );
+                      }
+                      return (
+                        <span>
+                          Record: {bestScores[displayedMeta.id] ?? 0} /{' '}
+                          {displayedMeta.roundsPerSession * displayedMeta.pointsPerRound} p
+                        </span>
+                      );
+                    })()}
+                  </div>
                 </div>
-              ) : (
-                <div className="pt-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-                  {filteredGames.map((game) => {
-                    const best = bestScores[game.id] ?? 0;
-                    const maxPts = game.roundsPerSession * game.pointsPerRound;
-                    const hasImgError = imgErrors[game.id];
 
-                    return (
-                      <article
-                        key={game.id}
-                        className="flex flex-col bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg overflow-hidden"
-                      >
-                        <div className="grid grid-cols-1 sm:grid-cols-12 flex-1">
-                          <div className="sm:col-span-5 bg-[#F2EDE4] dark:bg-[#25211D] min-h-[190px] sm:min-h-full relative overflow-hidden">
-                            {!hasImgError ? (
-                              <img
-                                src={GAME_IMAGES[game.id]}
-                                alt={`Ilustrație pentru jocul ${game.title}`}
-                                referrerPolicy="no-referrer"
-                                draggable={false}
-                                onError={() =>
-                                  setImgErrors((prev) => ({ ...prev, [game.id]: true }))
-                                }
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center p-6 bg-gradient-to-br from-[#F2EDE4] to-[#E5DDD0] dark:from-[#1D1A17] dark:to-[#28231F]">
-                                <Gamepad2 className="w-10 h-10 text-[#7C1D26] dark:text-[#E06C78]" />
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="sm:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
-                            <div className="space-y-2">
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A39A8E]">
-                                <span>{game.subtitle}</span>
-                                <span aria-hidden="true">·</span>
-                                <span className="tabular-nums">{game.roundsPerSession} runde</span>
-                              </div>
-                              <h3 className="font-serif text-[clamp(1.3rem,2.4vw,1.6rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                                {game.title}
-                              </h3>
-                              <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
-                                {game.description}
-                              </p>
-                            </div>
-
-                            <div className="pt-3 border-t border-[#EBE5DA] dark:border-[#2C2722] flex items-center justify-between gap-3">
-                              <span className="text-xs text-[#57534E] dark:text-[#B8B0A4] tabular-nums">
-                                {best > 0
-                                  ? `Record: ${best} / ${maxPts} p`
-                                  : `Maxim: ${maxPts} p`}
-                              </span>
-
-                              <button
-                                type="button"
-                                onClick={() => handleSelectGame(game.id)}
-                                className="inline-flex items-center justify-center text-center px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
-                              >
-                                Joacă
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => handleStartOrRestart(displayedMeta.id)}
+                  className="inline-flex items-center justify-center gap-2 text-center px-6 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[42px] cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                  <span>(Re)Începe</span>
+                </button>
+              </div>
             </div>
+          )}
+        </div>
+
+        {/* Active Game Area or Prompt */}
+        <div ref={activeAreaRef} className="scroll-mt-16 flex-1">
+          {!activeGame ? (
+            !displayedMeta && (
+              <div className="py-10 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg px-6">
+                <Gamepad2
+                  className="w-8 h-8 mx-auto text-[#7C1D26] dark:text-[#E06C78] mb-3"
+                  aria-hidden="true"
+                />
+                <p className="font-serif text-lg sm:text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                  Alegeți un joc din casetele de mai sus
+                </p>
+                <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1.5 max-w-xl mx-auto text-justify sm:text-center">
+                  Apăsați pe caseta oricărui joc pentru a citi instrucțiunile, regulile de
+                  punctaj (integral și parțial) și pentru a apăsa „(Re)Începe”.
+                </p>
+              </div>
+            )
           ) : (
             <div className="max-w-3xl mx-auto">
               {activeGame === 'surgeon' && (
                 <SurgeonGame
+                  key={`surgeon-${restartTokens.surgeon ?? 0}`}
                   soundEnabled={soundEnabled}
-                  onFinish={(score) => recordBestScore('surgeon', score)}
-                  onSwitchMenu={() => {
-                    setActiveGame(null);
-                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
-                  }}
+                  lastPerformance={lastScores.surgeon}
+                  bestScore={bestScores.surgeon ?? 0}
+                  onFinish={(perf) => recordPerformance('surgeon', perf)}
+                  onSwitchMenu={handleSwitchToMenu}
                 />
               )}
               {activeGame === 'pearls' && (
                 <ComicPearlsGame
+                  key={`pearls-${restartTokens.pearls ?? 0}`}
                   soundEnabled={soundEnabled}
-                  onFinish={(score) => recordBestScore('pearls', score)}
-                  onSwitchMenu={() => {
-                    setActiveGame(null);
-                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
-                  }}
+                  lastPerformance={lastScores.pearls}
+                  bestScore={bestScores.pearls ?? 0}
+                  onFinish={(perf) => recordPerformance('pearls', perf)}
+                  onSwitchMenu={handleSwitchToMenu}
                 />
               )}
               {activeGame === 'alchemist' && (
                 <AlchemistGame
+                  key={`alchemist-${restartTokens.alchemist ?? 0}`}
                   soundEnabled={soundEnabled}
-                  onFinish={(score) => recordBestScore('alchemist', score)}
-                  onSwitchMenu={() => {
-                    setActiveGame(null);
-                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
-                  }}
+                  lastPerformance={lastScores.alchemist}
+                  bestScore={bestScores.alchemist ?? 0}
+                  onFinish={(perf) => recordPerformance('alchemist', perf)}
+                  onSwitchMenu={handleSwitchToMenu}
                 />
               )}
               {activeGame === 'cultisms' && (
                 <CultismGame
+                  key={`cultisms-${restartTokens.cultisms ?? 0}`}
                   soundEnabled={soundEnabled}
-                  onFinish={(score) => recordBestScore('cultisms', score)}
-                  onSwitchMenu={() => {
-                    setActiveGame(null);
-                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
-                  }}
+                  lastPerformance={lastScores.cultisms}
+                  bestScore={bestScores.cultisms ?? 0}
+                  onFinish={(perf) => recordPerformance('cultisms', perf)}
+                  onSwitchMenu={handleSwitchToMenu}
                 />
               )}
             </div>
           )}
         </div>
 
+        {/* Centered "Înapoi la lecții" button at bottom */}
+        <div className="pt-8 flex justify-center">
+          <button
+            type="button"
+            onClick={handleRequestExitToLessons}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#1D1A17] hover:bg-[#E7DFD1] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Înapoi la lecții</span>
+          </button>
+        </div>
+
         <ScrollNavControls showFloating={true} />
       </main>
+
+      {/* Confirmation Warning Modal before returning to lessons */}
+      {showExitWarning && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-games-warning-title"
+        >
+          <div className="w-full max-w-md bg-[#FBF9F5] dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#FEF3C7] dark:bg-[#78350F]/40 border border-[#F59E0B]/40 flex items-center justify-center shrink-0">
+                <AlertTriangle
+                  className="w-5 h-5 text-[#B45309] dark:text-[#FCD34D]"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <h2
+                  id="exit-games-warning-title"
+                  className="font-serif text-lg sm:text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
+                >
+                  Revenire la lecții cu resetarea scorului
+                </h2>
+                <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                  Atenție! Dacă părăsiți jocul pentru a reveni la lecții, punctajul
+                  curent se va pierde, iar performanța prezentă va fi resetată, astfel
+                  încât rezultatul să rămână strict individual. Doriți să continuați?
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowExitWarning(false)}
+                className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[40px]"
+              >
+                Rămân în joc
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmExitToLessons}
+                className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[40px]"
+              >
+                Înapoi la lecții (resetează)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -458,8 +762,12 @@ const GameSummaryCard: React.FC<{
   score: number;
   maxScore: number;
   correctCount: number;
+  partialCount: number;
   totalRounds: number;
+  hintsUsed: number;
   bestStreak: number;
+  bestScore: number;
+  onReviewLastRound: () => void;
   onReplay: () => void;
   onMenu: () => void;
 }> = ({
@@ -467,11 +775,16 @@ const GameSummaryCard: React.FC<{
   score,
   maxScore,
   correctCount,
+  partialCount,
   totalRounds,
+  hintsUsed,
   bestStreak,
+  bestScore,
+  onReviewLastRound,
   onReplay,
   onMenu,
 }) => {
+  const wrongCount = Math.max(0, totalRounds - correctCount - partialCount);
   const ratio = maxScore > 0 ? score / maxScore : 0;
   const verdict =
     ratio >= 0.85
@@ -488,7 +801,7 @@ const GameSummaryCard: React.FC<{
 
       <div className="space-y-2">
         <p className="text-xs uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
-          Final de rundă · {title}
+          Ultima performanță salvată · {title}
         </p>
         <p className="font-serif text-4xl sm:text-5xl font-semibold text-[#7C1D26] dark:text-[#E06C78] tabular-nums">
           {score}{' '}
@@ -496,22 +809,52 @@ const GameSummaryCard: React.FC<{
             / {maxScore} puncte
           </span>
         </p>
-        <p className="text-base text-[#1C1917] dark:text-[#F5F2EB] font-medium pt-1">
+        <p className="text-base text-[#1C1917] dark:text-[#F5F2EB] font-medium pt-1 text-justify sm:text-center">
           {verdict}
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-[#57534E] dark:text-[#B8B0A4] tabular-nums pt-2">
+      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-[#57534E] dark:text-[#B8B0A4] tabular-nums pt-2">
         <span>
-          Reușite: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{correctCount} / {totalRounds}</strong>
+          Corecte integral:{' '}
+          <strong className="text-[#14532D] dark:text-[#6EE7B7]">{correctCount}</strong>
         </span>
         <span aria-hidden="true">·</span>
         <span>
-          Cea mai lungă serie: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{bestStreak}</strong>
+          Punctaj parțial:{' '}
+          <strong className="text-[#92400E] dark:text-[#FCD34D]">{partialCount}</strong>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          Greșite: <strong className="text-[#991B1B] dark:text-[#FCA5A5]">{wrongCount}</strong>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          Indicii folosite:{' '}
+          <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{hintsUsed}</strong>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          Serie max: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{bestStreak}</strong>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          Record:{' '}
+          <strong className="text-[#7C1D26] dark:text-[#E06C78]">
+            {Math.max(bestScore, score)} / {maxScore} p
+          </strong>
         </span>
       </div>
 
       <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={onReviewLastRound}
+          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#FBF9F5] dark:bg-[#25211D] hover:bg-[#F2EDE4] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Revizuiește explicațiile</span>
+        </button>
         <button
           type="button"
           onClick={onReplay}
@@ -533,100 +876,219 @@ const GameSummaryCard: React.FC<{
 };
 
 /* ---------- GAME 1: CHIRURGUL DE PLEONASME ---------- */
+const EMPTY_SURGEON_ROUND: SurgeonRoundState = {
+  snipped: [],
+  checked: false,
+  evalStatus: null,
+  roundPoints: 0,
+  hintActive: false,
+};
+
+function createSurgeonSession(): SavedSurgeonSession {
+  const withErrors = SURGEON_ROUNDS.filter((r) => r.redundantIndices.length > 0);
+  const errorFree = SURGEON_ROUNDS.filter((r) => r.redundantIndices.length === 0);
+  const cleanCount = errorFree.length >= 2 && Math.random() < 0.5 ? 2 : 1;
+  const picked = shufflePick(
+    [
+      ...shufflePick(withErrors, 6 - cleanCount),
+      ...shufflePick(errorFree, cleanCount),
+    ],
+    6
+  );
+
+  return {
+    roundIds: picked.map((r) => r.id),
+    index: 0,
+    score: 0,
+    correctCount: 0,
+    partialCount: 0,
+    hintsUsed: 0,
+    streak: 0,
+    bestStreak: 0,
+    done: false,
+    roundStates: {},
+  };
+}
+
 const SurgeonGame: React.FC<{
   soundEnabled: boolean;
-  onFinish: (score: number) => void;
+  lastPerformance?: GameLastPerformance;
+  bestScore: number;
+  onFinish: (perf: GameLastPerformance) => void;
   onSwitchMenu: () => void;
-}> = ({ soundEnabled, onFinish, onSwitchMenu }) => {
-  const [sessionSeed, setSessionSeed] = useState(0);
-  const rounds: SurgeonRound[] = useMemo(
-    () => shufflePick(SURGEON_ROUNDS, 6),
-    [sessionSeed]
-  );
-  const [index, setIndex] = useState(0);
-  const [snipped, setSnipped] = useState<number[]>([]);
-  const [checked, setChecked] = useState(false);
-  const [isRight, setIsRight] = useState(false);
-  const [score, setScore] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(0);
-  const [done, setDone] = useState(false);
-  const reportedRef = useRef(false);
+}> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
+  const meta = GAMES_CATALOG[0];
+  const [session, setSession] = useState<SavedSurgeonSession>(() => {
+    const saved = loadSavedSession<SavedSurgeonSession>('surgeon');
+    if (saved && saved.roundIds?.length === 6 && saved.roundStates) return saved;
+    return createSurgeonSession();
+  });
 
-  const current = rounds[index];
+  useEffect(() => {
+    persistSavedSession('surgeon', session);
+  }, [session]);
 
-  const handleToggleToken = (tokenIdx: number) => {
-    if (checked) return;
-    playTone(soundEnabled, 'snip');
-    setSnipped((prev) =>
-      prev.includes(tokenIdx) ? prev.filter((i) => i !== tokenIdx) : [...prev, tokenIdx]
-    );
+  const rounds: SurgeonRound[] = useMemo(() => {
+    const mapped = session.roundIds
+      .map((id) => SURGEON_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is SurgeonRound => Boolean(r));
+    return mapped.length === 6 ? mapped : SURGEON_ROUNDS.slice(0, 6);
+  }, [session.roundIds]);
+
+  const current = rounds[session.index] ?? rounds[0];
+  const rs = session.roundStates[session.index] ?? EMPTY_SURGEON_ROUND;
+
+  const updateCurrentRound = (updater: (r: SurgeonRoundState) => SurgeonRoundState) => {
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_SURGEON_ROUND;
+      return {
+        ...prev,
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: updater(prevRound),
+        },
+      };
+    });
   };
 
-  const handleVerify = () => {
-    if (checked || snipped.length === 0) return;
+  const handleToggleToken = (tokenIdx: number) => {
+    if (rs.checked) return;
+    playTone(soundEnabled, 'snip');
+    updateCurrentRound((r) => ({
+      ...r,
+      snipped: r.snipped.includes(tokenIdx)
+        ? r.snipped.filter((i) => i !== tokenIdx)
+        : [...r.snipped, tokenIdx],
+    }));
+  };
+
+  const handleUseHint = () => {
+    if (rs.checked || rs.hintActive) return;
+    playTone(soundEnabled, 'snip');
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_SURGEON_ROUND;
+      if (prevRound.checked || prevRound.hintActive) return prev;
+      return {
+        ...prev,
+        hintsUsed: prev.hintsUsed + 1,
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: { ...prevRound, hintActive: true },
+        },
+      };
+    });
+  };
+
+  const evaluateSurgeonDecision = (confirmClean: boolean) => {
+    if (rs.checked) return;
+    if (!confirmClean && rs.snipped.length === 0) return;
+
     const expected = [...current.redundantIndices].sort((a, b) => a - b);
-    const actual = [...snipped].sort((a, b) => a - b);
-    const ok =
+    const actual = confirmClean ? [] : [...rs.snipped].sort((a, b) => a - b);
+
+    const exact =
       expected.length === actual.length &&
       expected.every((val, i) => val === actual[i]);
 
-    setChecked(true);
-    setIsRight(ok);
+    const correctHits = actual.filter((i) => expected.includes(i)).length;
+    const falsePositives = actual.filter((i) => !expected.includes(i)).length;
+    const isPartial =
+      !exact &&
+      expected.length > 0 &&
+      ((correctHits > 0 && falsePositives === 0) ||
+        (correctHits === expected.length && falsePositives === 1));
 
-    if (ok) {
-      const nextStreak = streak + 1;
-      setScore((s) => s + 15);
-      setCorrectCount((c) => c + 1);
-      setStreak(nextStreak);
-      setBestStreak((b) => Math.max(b, nextStreak));
+    const basePts = exact ? 15 : isPartial ? 7 : 0;
+    const finalPts =
+      basePts > 0 ? Math.max(0, basePts - (rs.hintActive ? 5 : 0)) : 0;
+    const evalStatus: 'full' | 'partial' | 'wrong' = exact
+      ? 'full'
+      : isPartial
+      ? 'partial'
+      : 'wrong';
+
+    if (evalStatus === 'full') {
       playTone(soundEnabled, 'good');
+    } else if (evalStatus === 'partial') {
+      playTone(soundEnabled, 'partial');
     } else {
-      setStreak(0);
       playTone(soundEnabled, 'bad');
     }
+
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_SURGEON_ROUND;
+      const nextStreak = evalStatus === 'wrong' ? 0 : prev.streak + 1;
+      return {
+        ...prev,
+        score: prev.score + finalPts,
+        correctCount: prev.correctCount + (evalStatus === 'full' ? 1 : 0),
+        partialCount: prev.partialCount + (evalStatus === 'partial' ? 1 : 0),
+        streak: nextStreak,
+        bestStreak: Math.max(prev.bestStreak, nextStreak),
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: {
+            ...prevRound,
+            snipped: confirmClean ? [] : prevRound.snipped,
+            checked: true,
+            evalStatus,
+            roundPoints: finalPts,
+          },
+        },
+      };
+    });
+  };
+
+  const handlePrev = () => {
+    if (session.index <= 0) return;
+    setSession((prev) => ({
+      ...prev,
+      done: false,
+      index: prev.index - 1,
+    }));
   };
 
   const handleNext = () => {
-    if (index + 1 >= rounds.length) {
-      setDone(true);
-      if (!reportedRef.current) {
-        reportedRef.current = true;
-        onFinish(score);
+    if (session.index + 1 >= rounds.length) {
+      if (!session.done) {
         playTone(soundEnabled, 'win');
+        onFinish({
+          score: session.score,
+          maxScore: rounds.length * 15,
+          correctCount: session.correctCount,
+          partialCount: session.partialCount,
+          totalRounds: rounds.length,
+          hintsUsed: session.hintsUsed,
+        });
       }
+      setSession((prev) => ({ ...prev, done: true }));
       return;
     }
-    setIndex((i) => i + 1);
-    setSnipped([]);
-    setChecked(false);
-    setIsRight(false);
+    setSession((prev) => ({
+      ...prev,
+      index: prev.index + 1,
+    }));
   };
 
   const handleReplay = () => {
-    reportedRef.current = false;
-    setSessionSeed((s) => s + 1);
-    setIndex(0);
-    setSnipped([]);
-    setChecked(false);
-    setIsRight(false);
-    setScore(0);
-    setCorrectCount(0);
-    setStreak(0);
-    setBestStreak(0);
-    setDone(false);
+    setSession(createSurgeonSession());
   };
 
-  if (done) {
+  if (session.done) {
     return (
       <GameSummaryCard
-        title="Chirurgul de pleonasme"
-        score={score}
+        title={meta.title}
+        score={session.score}
         maxScore={rounds.length * 15}
-        correctCount={correctCount}
+        correctCount={session.correctCount}
+        partialCount={session.partialCount}
         totalRounds={rounds.length}
-        bestStreak={bestStreak}
+        hintsUsed={session.hintsUsed}
+        bestStreak={session.bestStreak}
+        bestScore={bestScore}
+        onReviewLastRound={() =>
+          setSession((prev) => ({ ...prev, done: false, index: rounds.length - 1 }))
+        }
         onReplay={handleReplay}
         onMenu={onSwitchMenu}
       />
@@ -634,30 +1096,33 @@ const SurgeonGame: React.FC<{
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DED7CA] dark:border-[#332D27]">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            Chirurgul de pleonasme
-          </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
-            Selectați cuvintele de prisos (care repetă sau contrazic ideea), apoi eliminați-le.
-          </p>
+          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+            {meta.title}
+          </h2>
+          {lastPerformance && (
+            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
+              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
+              Record: {bestScore} p
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
           <span>
-            Cazul {index + 1} / {rounds.length}
+            Cazul {session.index + 1} / {rounds.length}
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {score} p
+            {session.score} p
           </span>
-          {streak >= 2 && (
+          {session.streak >= 2 && (
             <>
               <span aria-hidden="true">·</span>
               <span className="text-[#14532D] dark:text-[#6EE7B7] font-medium">
-                Serie {streak}x
+                Serie {session.streak}x
               </span>
             </>
           )}
@@ -665,16 +1130,36 @@ const SurgeonGame: React.FC<{
       </div>
 
       {/* Operating Table Card */}
-      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-[#78716C] dark:text-[#A39A8E]">
-            <Scissors className="w-4 h-4 text-[#7C1D26] dark:text-[#E06C78]" aria-hidden="true" />
-            <span>{current.categoryLabel}</span>
+      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-[#7C1D26] dark:text-[#F09BA3]">
+            <Scissors className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span className="font-serif italic">Taie dacă ai curaj...</span>
           </div>
-          <span className="text-xs text-[#78716C] dark:text-[#A39A8E] tabular-nums">
-            Tăiate: {snipped.length}
-          </span>
+
+          <div className="flex items-center gap-3.5">
+            {!rs.checked && (
+              <button
+                type="button"
+                onClick={handleUseHint}
+                disabled={rs.hintActive}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm sm:text-base font-bold rounded-md border transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-default bg-[#FEF3C7]/70 dark:bg-[#78350F]/30 border-[#F59E0B]/50 text-[#92400E] dark:text-[#FCD34D] hover:bg-[#FEF3C7] dark:hover:bg-[#78350F]/50"
+              >
+                <Lightbulb className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{rs.hintActive ? 'Indiciu activ (-5 p)' : 'Indiciu (-5 p)'}</span>
+              </button>
+            )}
+            <span className="text-base sm:text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
+              Tăiate: {rs.snipped.length}
+            </span>
+          </div>
         </div>
+
+        {rs.hintActive && (
+          <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
+            <strong>Indiciu (-5 p):</strong> {current.hint}
+          </div>
+        )}
 
         {/* Clickable word tokens */}
         <div
@@ -683,16 +1168,16 @@ const SurgeonGame: React.FC<{
           aria-label="Cuvintele enunțului"
         >
           {current.tokens.map((word, idx) => {
-            const isSnipped = snipped.includes(idx);
+            const isSnipped = rs.snipped.includes(idx);
             const isTarget = current.redundantIndices.includes(idx);
 
             let btnStyle =
               'bg-white dark:bg-[#1D1A17] border-[#D6CEBE] dark:border-[#332D27] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#7C1D26] dark:hover:border-[#E06C78]';
 
-            if (!checked && isSnipped) {
+            if (!rs.checked && isSnipped) {
               btnStyle =
                 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/40 border-[#DC2626] dark:border-[#FCA5A5] text-[#991B1B] dark:text-[#FECACA] line-through decoration-2 scale-95';
-            } else if (checked) {
+            } else if (rs.checked) {
               if (isTarget) {
                 btnStyle =
                   'bg-[#ECFDF5] dark:bg-[#064E3B]/40 border-[#059669] dark:border-[#6EE7B7] text-[#14532D] dark:text-[#A7F3D0] line-through decoration-2';
@@ -707,7 +1192,7 @@ const SurgeonGame: React.FC<{
                 key={idx}
                 type="button"
                 onClick={() => handleToggleToken(idx)}
-                disabled={checked}
+                disabled={rs.checked}
                 aria-pressed={isSnipped}
                 className={`px-4 py-2.5 text-base sm:text-lg font-serif font-semibold rounded-md border transition-all duration-150 cursor-pointer min-h-[44px] ${btnStyle}`}
               >
@@ -717,59 +1202,116 @@ const SurgeonGame: React.FC<{
           })}
         </div>
 
-        {!checked ? (
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-xs text-[#78716C] dark:text-[#A39A8E]">
-              Selectați unul sau mai multe cuvinte redundante.
-            </span>
-            <button
-              type="button"
-              onClick={handleVerify}
-              disabled={snipped.length === 0}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] disabled:opacity-45 rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
-            >
-              <Scissors className="w-4 h-4" />
-              <span>Elimină pleonasmul</span>
-            </button>
+        {!rs.checked ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              {session.index > 0 && (
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Enunțul anterior</span>
+                </button>
+              )}
+              <span className="text-xs text-[#78716C] dark:text-[#A39A8E]">
+                Tăiați cuvintele de eliminat și apăsați „Elimină” ori apăsați „Totul OK”.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => evaluateSurgeonDecision(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-[#14532D] dark:text-[#A7F3D0] bg-[#ECFDF5] dark:bg-[#064E3B]/45 hover:bg-[#D1FAE5] dark:hover:bg-[#064E3B]/70 border border-[#A7F3D0] dark:border-[#047857] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Totul OK</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => evaluateSurgeonDecision(false)}
+                disabled={rs.snipped.length === 0}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] disabled:opacity-40 rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+              >
+                <Scissors className="w-4 h-4" />
+                <span>Elimină</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div
             className={`p-5 rounded-md border space-y-2 ${
-              isRight
+              rs.evalStatus === 'full'
                 ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/35 border-[#A7F3D0] dark:border-[#047857]'
+                : rs.evalStatus === 'partial'
+                ? 'bg-[#FFFBEB] dark:bg-[#78350F]/30 border-[#FCD34D] dark:border-[#B45309]'
                 : 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B]'
             }`}
           >
             <div className="flex items-center gap-2 font-semibold text-sm">
-              {isRight ? (
+              {rs.evalStatus === 'full' && (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-[#14532D] dark:text-[#6EE7B7]" />
-                  <span className="text-[#14532D] dark:text-[#A7F3D0]">
-                    Expresie corectată! +15 puncte
+                  <CheckCircle2 className="w-4 h-4 text-[#14532D] dark:text-[#6EE7B7] shrink-0" />
+                  <span className="text-[#14532D] dark:text-[#A7F3D0] text-justify">
+                    {current.redundantIndices.length === 0
+                      ? `Structură corectă confirmată integral! +${rs.roundPoints} puncte`
+                      : `Expresie corectată integral! +${rs.roundPoints} puncte`}
+                    {rs.hintActive ? ' (cu indiciu -5 p)' : ''}
                   </span>
                 </>
-              ) : (
+              )}
+              {rs.evalStatus === 'partial' && (
                 <>
-                  <XCircle className="w-4 h-4 text-[#991B1B] dark:text-[#FCA5A5]" />
-                  <span className="text-[#991B1B] dark:text-[#FECACA]">
-                    Selecție incompletă sau inexactă — cuvintele care trebuiau eliminate sunt evidențiate cu verde.
+                  <AlertCircle className="w-4 h-4 text-[#92400E] dark:text-[#FCD34D] shrink-0" />
+                  <span className="text-[#92400E] dark:text-[#FDE68A] text-justify">
+                    Punctaj parțial (+{rs.roundPoints} p
+                    {rs.hintActive ? ' cu indiciu -5 p' : ''}): ați identificat corect o parte din
+                    cuvintele de eliminat; selecția completă este marcată cu verde.
+                  </span>
+                </>
+              )}
+              {rs.evalStatus === 'wrong' && (
+                <>
+                  <XCircle className="w-4 h-4 text-[#991B1B] dark:text-[#FCA5A5] shrink-0" />
+                  <span className="text-[#991B1B] dark:text-[#FECACA] text-justify">
+                    {current.redundantIndices.length === 0
+                      ? 'Atenție! Această structură este corectă (0 p) — nu trebuia tăiat niciun cuvânt.'
+                      : rs.snipped.length === 0
+                      ? 'Expresia conține totuși o abatere (0 p) — cuvintele care trebuiau eliminate sunt marcate cu verde.'
+                      : 'Selecție inexactă (0 p) — cuvintele care trebuiau eliminate sunt evidențiate cu verde.'}
                   </span>
                 </>
               )}
             </div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#7C1D26] dark:text-[#F09BA3] text-justify">
+              Diagnostic: {current.categoryLabel}
+            </p>
             <p className="text-sm text-[#1C1917] dark:text-[#F5F2EB] text-justify">
               <strong>Formă corectă:</strong> {current.healthyResult}
             </p>
             <p className="text-sm text-[#44403C] dark:text-[#D6CFC4] leading-relaxed text-justify">
               {current.funnyDiagnosis}
             </p>
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {session.index > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Enunțul anterior</span>
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleNext}
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
               >
-                <span>{index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Cazul următor'}</span>
+                <span>{session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Cazul următor'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -780,163 +1322,290 @@ const SurgeonGame: React.FC<{
   );
 };
 
-/* ---------- GAME 2: DETECTORUL DE PERLE COMICE ---------- */
+/* ---------- GAME 2: DETECTORUL DE ERORI COMICE ---------- */
+const EMPTY_PEARLS_ROUND: PearlsRoundState = {
+  phase: 'detect',
+  roundOutcome: null,
+  pickedFix: null,
+  roundPoints: 0,
+  hintActive: false,
+};
+
+function createPearlsSession(): SavedPearlsSession {
+  return {
+    roundIds: shufflePick(COMIC_PEARL_ROUNDS, 7).map((r) => r.id),
+    index: 0,
+    score: 0,
+    correctCount: 0,
+    partialCount: 0,
+    hintsUsed: 0,
+    streak: 0,
+    bestStreak: 0,
+    done: false,
+    roundStates: {},
+    orderSeed: Math.floor(Math.random() * 10000),
+  };
+}
+
 const ComicPearlsGame: React.FC<{
   soundEnabled: boolean;
-  onFinish: (score: number) => void;
+  lastPerformance?: GameLastPerformance;
+  bestScore: number;
+  onFinish: (perf: GameLastPerformance) => void;
   onSwitchMenu: () => void;
-}> = ({ soundEnabled, onFinish, onSwitchMenu }) => {
-  const [sessionSeed, setSessionSeed] = useState(0);
-  const rounds: ComicPearlRound[] = useMemo(
-    () => shufflePick(COMIC_PEARL_ROUNDS, 7),
-    [sessionSeed]
-  );
+}> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
+  const meta = GAMES_CATALOG[1];
+  const [session, setSession] = useState<SavedPearlsSession>(() => {
+    const saved = loadSavedSession<SavedPearlsSession>('pearls');
+    if (saved && saved.roundIds?.length === 7 && saved.roundStates) return saved;
+    return createPearlsSession();
+  });
 
-  const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<'detect' | 'fix' | 'result'>('detect');
-  const [roundOutcome, setRoundOutcome] = useState<'full' | 'partial' | 'wrong' | null>(null);
-  const [pickedFix, setPickedFix] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(0);
-  const [done, setDone] = useState(false);
-  const reportedRef = useRef(false);
+  useEffect(() => {
+    persistSavedSession('pearls', session);
+  }, [session]);
 
-  const current = rounds[index];
+  const rounds: ComicPearlRound[] = useMemo(() => {
+    const mapped = session.roundIds
+      .map((id) => COMIC_PEARL_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is ComicPearlRound => Boolean(r));
+    return mapped.length === 7 ? mapped : COMIC_PEARL_ROUNDS.slice(0, 7);
+  }, [session.roundIds]);
 
-  // Shuffle repair options deterministically per round index & seed
+  const current = rounds[session.index] ?? rounds[0];
+  const rs = session.roundStates[session.index] ?? EMPTY_PEARLS_ROUND;
+
   const shuffledChoices = useMemo(() => {
     if (!current.choices || current.correctChoiceIdx === undefined) return [];
     const mapped = current.choices.map((text, idx) => ({
       text,
       isCorrect: idx === current.correctChoiceIdx,
     }));
-    return shufflePick(mapped, mapped.length);
-  }, [current, sessionSeed]);
+    return deterministicShuffle(
+      mapped,
+      (session.orderSeed ?? 1) + session.index * 31
+    );
+  }, [current, session.orderSeed, session.index]);
+
+  const handleUseHint = () => {
+    if (rs.phase === 'result' || rs.hintActive) return;
+    playTone(soundEnabled, 'snip');
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_PEARLS_ROUND;
+      if (prevRound.phase === 'result' || prevRound.hintActive) return prev;
+      return {
+        ...prev,
+        hintsUsed: prev.hintsUsed + 1,
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: { ...prevRound, hintActive: true },
+        },
+      };
+    });
+  };
 
   const handleVerdict = (claimsPearl: boolean) => {
-    if (phase !== 'detect') return;
+    if (rs.phase !== 'detect') return;
     if (claimsPearl === current.isComicPearl) {
       if (current.isComicPearl) {
         playTone(soundEnabled, 'snip');
-        setPhase('fix');
+        setSession((prev) => {
+          const prevRound = prev.roundStates[prev.index] ?? EMPTY_PEARLS_ROUND;
+          return {
+            ...prev,
+            roundStates: {
+              ...prev.roundStates,
+              [prev.index]: { ...prevRound, phase: 'fix' },
+            },
+          };
+        });
       } else {
-        const nextStreak = streak + 1;
-        setScore((s) => s + 15);
-        setCorrectCount((c) => c + 1);
-        setStreak(nextStreak);
-        setBestStreak((b) => Math.max(b, nextStreak));
-        setRoundOutcome('full');
-        setPhase('result');
+        const pts = Math.max(0, 15 - (rs.hintActive ? 5 : 0));
         playTone(soundEnabled, 'good');
+        setSession((prev) => {
+          const prevRound = prev.roundStates[prev.index] ?? EMPTY_PEARLS_ROUND;
+          const nextStreak = prev.streak + 1;
+          return {
+            ...prev,
+            score: prev.score + pts,
+            correctCount: prev.correctCount + 1,
+            streak: nextStreak,
+            bestStreak: Math.max(prev.bestStreak, nextStreak),
+            roundStates: {
+              ...prev.roundStates,
+              [prev.index]: {
+                ...prevRound,
+                phase: 'result',
+                roundOutcome: 'full',
+                roundPoints: pts,
+              },
+            },
+          };
+        });
       }
     } else {
-      setStreak(0);
-      setRoundOutcome('wrong');
-      setPhase('result');
       playTone(soundEnabled, 'bad');
+      setSession((prev) => {
+        const prevRound = prev.roundStates[prev.index] ?? EMPTY_PEARLS_ROUND;
+        return {
+          ...prev,
+          streak: 0,
+          roundStates: {
+            ...prev.roundStates,
+            [prev.index]: {
+              ...prevRound,
+              phase: 'result',
+              roundOutcome: 'wrong',
+              roundPoints: 0,
+            },
+          },
+        };
+      });
     }
   };
 
   const handlePickFix = (choiceIdx: number) => {
-    if (phase !== 'fix') return;
-    setPickedFix(choiceIdx);
-    const ok = shuffledChoices[choiceIdx]?.isCorrect;
+    if (rs.phase !== 'fix') return;
+    const ok = Boolean(shuffledChoices[choiceIdx]?.isCorrect);
+    const basePts = ok ? 15 : 5;
+    const pts = Math.max(0, basePts - (rs.hintActive ? 5 : 0));
+
     if (ok) {
-      const nextStreak = streak + 1;
-      setScore((s) => s + 15);
-      setCorrectCount((c) => c + 1);
-      setStreak(nextStreak);
-      setBestStreak((b) => Math.max(b, nextStreak));
-      setRoundOutcome('full');
       playTone(soundEnabled, 'good');
     } else {
-      setScore((s) => s + 5);
-      setStreak(0);
-      setRoundOutcome('partial');
-      playTone(soundEnabled, 'bad');
+      playTone(soundEnabled, 'partial');
     }
-    setPhase('result');
+
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_PEARLS_ROUND;
+      const nextStreak = ok ? prev.streak + 1 : 0;
+      return {
+        ...prev,
+        score: prev.score + pts,
+        correctCount: prev.correctCount + (ok ? 1 : 0),
+        partialCount: prev.partialCount + (ok ? 0 : 1),
+        streak: nextStreak,
+        bestStreak: Math.max(prev.bestStreak, nextStreak),
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: {
+            ...prevRound,
+            phase: 'result',
+            pickedFix: choiceIdx,
+            roundOutcome: ok ? 'full' : 'partial',
+            roundPoints: pts,
+          },
+        },
+      };
+    });
+  };
+
+  const handlePrev = () => {
+    if (session.index <= 0) return;
+    setSession((prev) => ({ ...prev, done: false, index: prev.index - 1 }));
   };
 
   const handleNext = () => {
-    if (index + 1 >= rounds.length) {
-      setDone(true);
-      if (!reportedRef.current) {
-        reportedRef.current = true;
-        onFinish(score);
+    if (session.index + 1 >= rounds.length) {
+      if (!session.done) {
         playTone(soundEnabled, 'win');
+        onFinish({
+          score: session.score,
+          maxScore: rounds.length * 15,
+          correctCount: session.correctCount,
+          partialCount: session.partialCount,
+          totalRounds: rounds.length,
+          hintsUsed: session.hintsUsed,
+        });
       }
+      setSession((prev) => ({ ...prev, done: true }));
       return;
     }
-    setIndex((i) => i + 1);
-    setPhase('detect');
-    setRoundOutcome(null);
-    setPickedFix(null);
+    setSession((prev) => ({ ...prev, index: prev.index + 1 }));
   };
 
   const handleReplay = () => {
-    reportedRef.current = false;
-    setSessionSeed((s) => s + 1);
-    setIndex(0);
-    setPhase('detect');
-    setRoundOutcome(null);
-    setPickedFix(null);
-    setScore(0);
-    setCorrectCount(0);
-    setStreak(0);
-    setBestStreak(0);
-    setDone(false);
+    setSession(createPearlsSession());
   };
 
-  if (done) {
+  if (session.done) {
     return (
       <GameSummaryCard
-        title="Detectorul de erori comice"
-        score={score}
+        title={meta.title}
+        score={session.score}
         maxScore={rounds.length * 15}
-        correctCount={correctCount}
+        correctCount={session.correctCount}
+        partialCount={session.partialCount}
         totalRounds={rounds.length}
-        bestStreak={bestStreak}
+        hintsUsed={session.hintsUsed}
+        bestStreak={session.bestStreak}
+        bestScore={bestScore}
+        onReviewLastRound={() =>
+          setSession((prev) => ({ ...prev, done: false, index: rounds.length - 1 }))
+        }
         onReplay={handleReplay}
         onMenu={onSwitchMenu}
       />
     );
   }
 
-  // Visual gauge needle rotation (-45 deg = firesc, +45 deg = perla comica)
   const needleAngle =
-    phase === 'detect'
-      ? 0
-      : current.isComicPearl
-      ? 48
-      : -48;
+    rs.phase === 'detect' ? 0 : current.isComicPearl ? 48 : -48;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DED7CA] dark:border-[#332D27]">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            Detectorul de erori comice
-          </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
-            Stabiliți dacă enunțul conține o greșeală involuntar comică și alegeți formularea corectă.
-          </p>
+          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+            {meta.title}
+          </h2>
+          {lastPerformance && (
+            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
+              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
+              Record: {bestScore} p
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
           <span>
-            Enunțul {index + 1} / {rounds.length}
+            Enunțul {session.index + 1} / {rounds.length}
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {score} p
+            {session.score} p
           </span>
         </div>
       </div>
 
-      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-6">
+      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-[#78716C] dark:text-[#A39A8E]">
+            {rs.phase === 'detect'
+              ? 'Pasul 1: analizați enunțul'
+              : rs.phase === 'fix'
+              ? 'Pasul 2: alegeți corectarea'
+              : 'Rezultat rundă'}
+          </span>
+          {rs.phase !== 'result' && (
+            <button
+              type="button"
+              onClick={handleUseHint}
+              disabled={rs.hintActive}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-default bg-[#FEF3C7]/70 dark:bg-[#78350F]/30 border-[#F59E0B]/50 text-[#92400E] dark:text-[#FCD34D] hover:bg-[#FEF3C7] dark:hover:bg-[#78350F]/50"
+            >
+              <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{rs.hintActive ? 'Indiciu activ (-5 p)' : 'Indiciu (-5 p)'}</span>
+            </button>
+          )}
+        </div>
+
+        {rs.hintActive && (
+          <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
+            <strong>Indiciu (-5 p):</strong> {current.hint}
+          </div>
+        )}
+
         {/* Custom SVG Logic Gauge */}
         <div className="flex flex-col items-center justify-center gap-2">
           <svg
@@ -986,10 +1655,22 @@ const ComicPearlsGame: React.FC<{
               />
               <circle cx="100" cy="90" r="7" fill="#1C1917" />
             </g>
-            <text x="16" y="103" fontSize="9" fill="currentColor" className="text-[#14532D] dark:text-[#86EFAC] font-semibold">
+            <text
+              x="16"
+              y="103"
+              fontSize="9"
+              fill="currentColor"
+              className="text-[#14532D] dark:text-[#86EFAC] font-semibold"
+            >
               CORECT
             </text>
-            <text x="148" y="103" fontSize="9" fill="currentColor" className="text-[#7C1D26] dark:text-[#FCA5A5] font-semibold">
+            <text
+              x="148"
+              y="103"
+              fontSize="9"
+              fill="currentColor"
+              className="text-[#7C1D26] dark:text-[#FCA5A5] font-semibold"
+            >
               EROARE
             </text>
           </svg>
@@ -1005,29 +1686,44 @@ const ComicPearlsGame: React.FC<{
           </p>
         </blockquote>
 
-        {phase === 'detect' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => handleVerdict(true)}
-              className="px-5 py-3.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors min-h-[48px] cursor-pointer"
-            >
-              Eroare involuntar comică (greșit)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleVerdict(false)}
-              className="px-5 py-3.5 text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[48px] cursor-pointer"
-            >
-              Exprimare firească (corect)
-            </button>
+        {rs.phase === 'detect' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleVerdict(true)}
+                className="px-5 py-3.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors min-h-[48px] cursor-pointer text-center"
+              >
+                Eroare involuntar comică (greșit)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVerdict(false)}
+                className="px-5 py-3.5 text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[48px] cursor-pointer text-center"
+              >
+                Exprimare firească (Totul OK)
+              </button>
+            </div>
+            {session.index > 0 && (
+              <div>
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Enunțul anterior</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {phase === 'fix' && (
+        {rs.phase === 'fix' && (
           <div className="space-y-3">
-            <p className="text-sm font-semibold text-[#14532D] dark:text-[#86EFAC]">
-              Identificare corectă! Alegeți acum formularea firească pentru acest enunț:
+            <p className="text-sm font-semibold text-[#14532D] dark:text-[#86EFAC] text-justify">
+              Identificare corectă! Alegeți acum formularea firească pentru acest enunț (15 p
+              integral / 5 p parțial dacă varianta aleasă rămâne eronată):
             </p>
             <div className="space-y-2.5">
               {shuffledChoices.map((ch, cIdx) => (
@@ -1041,25 +1737,43 @@ const ComicPearlsGame: React.FC<{
                 </button>
               ))}
             </div>
+            {session.index > 0 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Enunțul anterior</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {phase === 'result' && (
+        {rs.phase === 'result' && (
           <div
             className={`p-5 rounded-md border space-y-3 ${
-              roundOutcome === 'full'
+              rs.roundOutcome === 'full'
                 ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/35 border-[#A7F3D0] dark:border-[#047857]'
+                : rs.roundOutcome === 'partial'
+                ? 'bg-[#FFFBEB] dark:bg-[#78350F]/30 border-[#FCD34D] dark:border-[#B45309]'
                 : 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B]'
             }`}
           >
-            <p className="text-sm font-semibold">
-              {roundOutcome === 'full'
-                ? 'Răspuns corect! +15 puncte'
-                : roundOutcome === 'partial'
-                ? 'Ați identificat eroarea, însă varianta aleasă mai conține o abatere (+5 p).'
-                : 'Răspuns inexact. Consultați explicația de mai jos.'}
+            <p className="text-sm font-semibold text-justify">
+              {rs.roundOutcome === 'full'
+                ? `Răspuns corect! +${rs.roundPoints} puncte${
+                    rs.hintActive ? ' (cu indiciu -5 p)' : ''
+                  }`
+                : rs.roundOutcome === 'partial'
+                ? `Punctaj parțial (+${rs.roundPoints} p${
+                    rs.hintActive ? ' cu indiciu -5 p' : ''
+                  }): ați identificat corect eroarea, însă varianta aleasă mai conține o abatere.`
+                : 'Răspuns inexact (0 p). Consultați explicația de mai jos.'}
             </p>
-            {pickedFix !== null && shuffledChoices.find((c) => c.isCorrect) && (
+            {rs.pickedFix !== null && shuffledChoices.find((c) => c.isCorrect) && (
               <p className="text-sm text-[#14532D] dark:text-[#A7F3D0] text-justify">
                 <strong>Varianta corectă:</strong>{' '}
                 {shuffledChoices.find((c) => c.isCorrect)?.text}
@@ -1068,13 +1782,27 @@ const ComicPearlsGame: React.FC<{
             <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.explanation}
             </p>
-            <div className="pt-1 flex justify-end">
+            <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {session.index > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Enunțul anterior</span>
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleNext}
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
               >
-                <span>{index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Enunțul următor'}</span>
+                <span>
+                  {session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Enunțul următor'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -1085,113 +1813,209 @@ const ComicPearlsGame: React.FC<{
   );
 };
 
-/* ---------- GAME 3: ALCHIMISTUL DE CUVINTE ---------- */
+/* ---------- GAME 3: BALANȚA CUVINTELOR ---------- */
+const EMPTY_ALCHEMIST_ROUND: AlchemistRoundState = {
+  picked: null,
+  roundPoints: 0,
+  hintActive: false,
+};
+
+function createAlchemistSession(): SavedAlchemistSession {
+  return {
+    roundIds: shufflePick(ALCHEMIST_ROUNDS, 7).map((r) => r.id),
+    index: 0,
+    score: 0,
+    correctCount: 0,
+    partialCount: 0,
+    hintsUsed: 0,
+    streak: 0,
+    bestStreak: 0,
+    done: false,
+    roundStates: {},
+  };
+}
+
 const AlchemistGame: React.FC<{
   soundEnabled: boolean;
-  onFinish: (score: number) => void;
+  lastPerformance?: GameLastPerformance;
+  bestScore: number;
+  onFinish: (perf: GameLastPerformance) => void;
   onSwitchMenu: () => void;
-}> = ({ soundEnabled, onFinish, onSwitchMenu }) => {
-  const [sessionSeed, setSessionSeed] = useState(0);
-  const rounds: AlchemistRound[] = useMemo(
-    () => shufflePick(ALCHEMIST_ROUNDS, 7),
-    [sessionSeed]
-  );
+}> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
+  const meta = GAMES_CATALOG[2];
+  const [session, setSession] = useState<SavedAlchemistSession>(() => {
+    const saved = loadSavedSession<SavedAlchemistSession>('alchemist');
+    if (saved && saved.roundIds?.length === 7 && saved.roundStates) return saved;
+    return createAlchemistSession();
+  });
 
-  const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<0 | 1 | null>(null);
-  const [score, setScore] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(0);
-  const [done, setDone] = useState(false);
-  const reportedRef = useRef(false);
+  useEffect(() => {
+    persistSavedSession('alchemist', session);
+  }, [session]);
 
-  const current = rounds[index];
-  const isCorrect = picked !== null && picked === current.correctIndex;
+  const rounds: AlchemistRound[] = useMemo(() => {
+    const mapped = session.roundIds
+      .map((id) => ALCHEMIST_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is AlchemistRound => Boolean(r));
+    return mapped.length === 7 ? mapped : ALCHEMIST_ROUNDS.slice(0, 7);
+  }, [session.roundIds]);
+
+  const current = rounds[session.index] ?? rounds[0];
+  const rs = session.roundStates[session.index] ?? EMPTY_ALCHEMIST_ROUND;
+  const isCorrect = rs.picked !== null && rs.picked === current.correctIndex;
+
+  const handleUseHint = () => {
+    if (rs.picked !== null || rs.hintActive) return;
+    playTone(soundEnabled, 'snip');
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_ALCHEMIST_ROUND;
+      if (prevRound.picked !== null || prevRound.hintActive) return prev;
+      return {
+        ...prev,
+        hintsUsed: prev.hintsUsed + 1,
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: { ...prevRound, hintActive: true },
+        },
+      };
+    });
+  };
 
   const handleChoose = (optIdx: 0 | 1) => {
-    if (picked !== null) return;
-    setPicked(optIdx);
-    if (optIdx === current.correctIndex) {
-      const nextStreak = streak + 1;
-      setScore((s) => s + 15);
-      setCorrectCount((c) => c + 1);
-      setStreak(nextStreak);
-      setBestStreak((b) => Math.max(b, nextStreak));
-      playTone(soundEnabled, 'good');
+    if (rs.picked !== null) return;
+    const ok = optIdx === current.correctIndex;
+    const pts = ok ? (rs.hintActive ? 10 : 15) : 0;
+    const isPartial = ok && rs.hintActive;
+
+    if (ok) {
+      playTone(soundEnabled, isPartial ? 'partial' : 'good');
     } else {
-      setStreak(0);
       playTone(soundEnabled, 'bad');
     }
+
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_ALCHEMIST_ROUND;
+      const nextStreak = ok ? prev.streak + 1 : 0;
+      return {
+        ...prev,
+        score: prev.score + pts,
+        correctCount: prev.correctCount + (ok && !isPartial ? 1 : 0),
+        partialCount: prev.partialCount + (isPartial ? 1 : 0),
+        streak: nextStreak,
+        bestStreak: Math.max(prev.bestStreak, nextStreak),
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: {
+            ...prevRound,
+            picked: optIdx,
+            roundPoints: pts,
+          },
+        },
+      };
+    });
+  };
+
+  const handlePrev = () => {
+    if (session.index <= 0) return;
+    setSession((prev) => ({ ...prev, done: false, index: prev.index - 1 }));
   };
 
   const handleNext = () => {
-    if (index + 1 >= rounds.length) {
-      setDone(true);
-      if (!reportedRef.current) {
-        reportedRef.current = true;
-        onFinish(score);
+    if (session.index + 1 >= rounds.length) {
+      if (!session.done) {
         playTone(soundEnabled, 'win');
+        onFinish({
+          score: session.score,
+          maxScore: rounds.length * 15,
+          correctCount: session.correctCount,
+          partialCount: session.partialCount,
+          totalRounds: rounds.length,
+          hintsUsed: session.hintsUsed,
+        });
       }
+      setSession((prev) => ({ ...prev, done: true }));
       return;
     }
-    setIndex((i) => i + 1);
-    setPicked(null);
+    setSession((prev) => ({ ...prev, index: prev.index + 1 }));
   };
 
   const handleReplay = () => {
-    reportedRef.current = false;
-    setSessionSeed((s) => s + 1);
-    setIndex(0);
-    setPicked(null);
-    setScore(0);
-    setCorrectCount(0);
-    setStreak(0);
-    setBestStreak(0);
-    setDone(false);
+    setSession(createAlchemistSession());
   };
 
-  if (done) {
+  if (session.done) {
     return (
       <GameSummaryCard
-        title="Balanța cuvintelor"
-        score={score}
+        title={meta.title}
+        score={session.score}
         maxScore={rounds.length * 15}
-        correctCount={correctCount}
+        correctCount={session.correctCount}
+        partialCount={session.partialCount}
         totalRounds={rounds.length}
-        bestStreak={bestStreak}
+        hintsUsed={session.hintsUsed}
+        bestStreak={session.bestStreak}
+        bestScore={bestScore}
+        onReviewLastRound={() =>
+          setSession((prev) => ({ ...prev, done: false, index: rounds.length - 1 }))
+        }
         onReplay={handleReplay}
         onMenu={onSwitchMenu}
       />
     );
   }
 
-  const tiltDeg = picked === null ? 0 : picked === 0 ? -9 : 9;
+  const tiltDeg = rs.picked === null ? 0 : rs.picked === 0 ? -9 : 9;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DED7CA] dark:border-[#332D27]">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            Balanța cuvintelor
-          </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
-            Alegeți forma literară corectă, evitând confuziile paronimice și etimologiile populare.
-          </p>
+          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+            {meta.title}
+          </h2>
+          {lastPerformance && (
+            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
+              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
+              Record: {bestScore} p
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
           <span>
-            Runda {index + 1} / {rounds.length}
+            Runda {session.index + 1} / {rounds.length}
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {score} p
+            {session.score} p
           </span>
         </div>
       </div>
 
-      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-6">
+      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-[#78716C] dark:text-[#A39A8E]">
+            Alegeți forma literară corectă
+          </span>
+          {rs.picked === null && (
+            <button
+              type="button"
+              onClick={handleUseHint}
+              disabled={rs.hintActive}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-default bg-[#FEF3C7]/70 dark:bg-[#78350F]/30 border-[#F59E0B]/50 text-[#92400E] dark:text-[#FCD34D] hover:bg-[#FEF3C7] dark:hover:bg-[#78350F]/50"
+            >
+              <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{rs.hintActive ? 'Indiciu activ (-5 p)' : 'Indiciu (-5 p)'}</span>
+            </button>
+          )}
+        </div>
+
+        {rs.hintActive && (
+          <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
+            <strong>Indiciu (-5 p):</strong> {current.hint}
+          </div>
+        )}
+
         {/* Visual Balance Beam SVG */}
         <div className="flex justify-center">
           <svg
@@ -1245,7 +2069,7 @@ const AlchemistGame: React.FC<{
         <p className="font-serif text-xl sm:text-2xl text-center text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed">
           {current.sentenceBefore}
           <span className="inline-block min-w-[110px] border-b-2 border-[#7C1D26] dark:border-[#E06C78] px-2 text-[#7C1D26] dark:text-[#E06C78] font-semibold">
-            {picked !== null ? current.options[picked] : '...'}
+            {rs.picked !== null ? current.options[rs.picked] : '...'}
           </span>
           {current.sentenceAfter}
         </p>
@@ -1253,13 +2077,13 @@ const AlchemistGame: React.FC<{
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {current.options.map((opt, optIdx) => {
             const idxCast = optIdx as 0 | 1;
-            const isPickedThis = picked === idxCast;
+            const isPickedThis = rs.picked === idxCast;
             const isRightOpt = idxCast === current.correctIndex;
 
             let cardStyle =
               'bg-[#FBF9F5] dark:bg-[#25211D] border-[#D6CEBE] dark:border-[#332D27] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#7C1D26] dark:hover:border-[#E06C78]';
 
-            if (picked !== null) {
+            if (rs.picked !== null) {
               if (isRightOpt) {
                 cardStyle =
                   'bg-[#ECFDF5] dark:bg-[#064E3B]/40 border-[#059669] dark:border-[#6EE7B7] text-[#14532D] dark:text-[#A7F3D0]';
@@ -1273,7 +2097,7 @@ const AlchemistGame: React.FC<{
               <button
                 key={opt}
                 type="button"
-                disabled={picked !== null}
+                disabled={rs.picked !== null}
                 onClick={() => handleChoose(idxCast)}
                 className={`p-5 rounded-lg border text-center font-serif text-2xl font-semibold transition-all cursor-pointer min-h-[72px] flex items-center justify-center gap-2 ${cardStyle}`}
               >
@@ -1284,27 +2108,60 @@ const AlchemistGame: React.FC<{
           })}
         </div>
 
-        {picked !== null && (
+        {rs.picked === null && session.index > 0 && (
+          <div>
+            <button
+              type="button"
+              onClick={handlePrev}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Enunțul anterior</span>
+            </button>
+          </div>
+        )}
+
+        {rs.picked !== null && (
           <div
             className={`p-5 rounded-md border space-y-2 ${
               isCorrect
-                ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/35 border-[#A7F3D0] dark:border-[#047857]'
+                ? rs.hintActive
+                  ? 'bg-[#FFFBEB] dark:bg-[#78350F]/30 border-[#FCD34D] dark:border-[#B45309]'
+                  : 'bg-[#ECFDF5] dark:bg-[#064E3B]/35 border-[#A7F3D0] dark:border-[#047857]'
                 : 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B]'
             }`}
           >
             <p className="text-sm font-semibold text-justify">
-              {isCorrect ? 'Alegere corectă! +15 puncte' : current.wrongTease}
+              {isCorrect
+                ? rs.hintActive
+                  ? `Răspuns corect cu indiciu (punctaj parțial): +${rs.roundPoints} puncte`
+                  : `Alegere corectă integral! +${rs.roundPoints} puncte`
+                : `${current.wrongTease} (0 p)`}
             </p>
             <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.correctNote}
             </p>
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {session.index > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Enunțul anterior</span>
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleNext}
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
               >
-                <span>{index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Cuvântul următor'}</span>
+                <span>
+                  {session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Cuvântul următor'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -1315,150 +2172,312 @@ const AlchemistGame: React.FC<{
   );
 };
 
-/* ---------- GAME 4: TRADUCĂTORUL DE SNOBISME ---------- */
+/* ---------- GAME 4: TRADUCĂTORUL DE CULTISME ---------- */
+const EMPTY_CULTISM_ROUND: CultismRoundState = {
+  picked: null,
+  eliminatedIndices: [],
+  attemptsUsed: 0,
+  roundOutcome: null,
+  roundPoints: 0,
+  hintActive: false,
+};
+
+function createCultismSession(): SavedCultismSession {
+  return {
+    roundIds: shufflePick(CULTISM_ROUNDS, 6).map((r) => r.id),
+    index: 0,
+    score: 0,
+    correctCount: 0,
+    partialCount: 0,
+    hintsUsed: 0,
+    streak: 0,
+    bestStreak: 0,
+    done: false,
+    roundStates: {},
+    orderSeed: Math.floor(Math.random() * 10000),
+  };
+}
+
 const CultismGame: React.FC<{
   soundEnabled: boolean;
-  onFinish: (score: number) => void;
+  lastPerformance?: GameLastPerformance;
+  bestScore: number;
+  onFinish: (perf: GameLastPerformance) => void;
   onSwitchMenu: () => void;
-}> = ({ soundEnabled, onFinish, onSwitchMenu }) => {
-  const [sessionSeed, setSessionSeed] = useState(0);
-  const rounds: CultismRound[] = useMemo(
-    () => shufflePick(CULTISM_ROUNDS, 6),
-    [sessionSeed]
-  );
+}> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
+  const meta = GAMES_CATALOG[3];
+  const [session, setSession] = useState<SavedCultismSession>(() => {
+    const saved = loadSavedSession<SavedCultismSession>('cultisms');
+    if (saved && saved.roundIds?.length === 6 && saved.roundStates) return saved;
+    return createCultismSession();
+  });
 
-  const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(0);
-  const [done, setDone] = useState(false);
-  const reportedRef = useRef(false);
+  useEffect(() => {
+    persistSavedSession('cultisms', session);
+  }, [session]);
 
-  const current = rounds[index];
+  const rounds: CultismRound[] = useMemo(() => {
+    const mapped = session.roundIds
+      .map((id) => CULTISM_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is CultismRound => Boolean(r));
+    return mapped.length === 6 ? mapped : CULTISM_ROUNDS.slice(0, 6);
+  }, [session.roundIds]);
+
+  const current = rounds[session.index] ?? rounds[0];
+  const rs = session.roundStates[session.index] ?? EMPTY_CULTISM_ROUND;
+
   const shuffledOptions = useMemo(() => {
     const mapped = current.options.map((text, idx) => ({
       text,
       isCorrect: idx === current.correctIndex,
     }));
-    return shufflePick(mapped, mapped.length);
-  }, [current, sessionSeed]);
+    return deterministicShuffle(
+      mapped,
+      (session.orderSeed ?? 1) + session.index * 37
+    );
+  }, [current, session.orderSeed, session.index]);
+
+  const handleUseHint = () => {
+    if (rs.roundOutcome !== null || rs.hintActive) return;
+    playTone(soundEnabled, 'snip');
+    setSession((prev) => {
+      const prevRound = prev.roundStates[prev.index] ?? EMPTY_CULTISM_ROUND;
+      if (prevRound.roundOutcome !== null || prevRound.hintActive) return prev;
+      return {
+        ...prev,
+        hintsUsed: prev.hintsUsed + 1,
+        roundStates: {
+          ...prev.roundStates,
+          [prev.index]: { ...prevRound, hintActive: true },
+        },
+      };
+    });
+  };
 
   const handleChoose = (optIdx: number) => {
-    if (picked !== null) return;
-    setPicked(optIdx);
-    if (shuffledOptions[optIdx]?.isCorrect) {
-      const nextStreak = streak + 1;
-      setScore((s) => s + 15);
-      setCorrectCount((c) => c + 1);
-      setStreak(nextStreak);
-      setBestStreak((b) => Math.max(b, nextStreak));
-      playTone(soundEnabled, 'good');
-    } else {
-      setStreak(0);
-      playTone(soundEnabled, 'bad');
+    if (rs.roundOutcome !== null || rs.eliminatedIndices.includes(optIdx)) {
+      return;
     }
+
+    const ok = Boolean(shuffledOptions[optIdx]?.isCorrect);
+
+    if (ok) {
+      const isSecondTry = rs.attemptsUsed > 0;
+      const basePts = isSecondTry ? 7 : 15;
+      const pts = Math.max(0, basePts - (rs.hintActive ? 4 : 0));
+      const outcome: 'full' | 'partial' = isSecondTry ? 'partial' : 'full';
+
+      playTone(soundEnabled, isSecondTry ? 'partial' : 'good');
+      setSession((prev) => {
+        const prevRound = prev.roundStates[prev.index] ?? EMPTY_CULTISM_ROUND;
+        const nextStreak = prev.streak + 1;
+        return {
+          ...prev,
+          score: prev.score + pts,
+          correctCount: prev.correctCount + (outcome === 'full' ? 1 : 0),
+          partialCount: prev.partialCount + (outcome === 'partial' ? 1 : 0),
+          streak: nextStreak,
+          bestStreak: Math.max(prev.bestStreak, nextStreak),
+          roundStates: {
+            ...prev.roundStates,
+            [prev.index]: {
+              ...prevRound,
+              picked: optIdx,
+              attemptsUsed: prevRound.attemptsUsed + 1,
+              roundOutcome: outcome,
+              roundPoints: pts,
+            },
+          },
+        };
+      });
+      return;
+    }
+
+    if (rs.attemptsUsed === 0) {
+      playTone(soundEnabled, 'bad');
+      setSession((prev) => {
+        const prevRound = prev.roundStates[prev.index] ?? EMPTY_CULTISM_ROUND;
+        return {
+          ...prev,
+          roundStates: {
+            ...prev.roundStates,
+            [prev.index]: {
+              ...prevRound,
+              attemptsUsed: 1,
+              eliminatedIndices: [...prevRound.eliminatedIndices, optIdx],
+            },
+          },
+        };
+      });
+    } else {
+      playTone(soundEnabled, 'bad');
+      setSession((prev) => {
+        const prevRound = prev.roundStates[prev.index] ?? EMPTY_CULTISM_ROUND;
+        return {
+          ...prev,
+          streak: 0,
+          roundStates: {
+            ...prev.roundStates,
+            [prev.index]: {
+              ...prevRound,
+              picked: optIdx,
+              attemptsUsed: 2,
+              eliminatedIndices: [...prevRound.eliminatedIndices, optIdx],
+              roundOutcome: 'wrong',
+              roundPoints: 0,
+            },
+          },
+        };
+      });
+    }
+  };
+
+  const handlePrev = () => {
+    if (session.index <= 0) return;
+    setSession((prev) => ({ ...prev, done: false, index: prev.index - 1 }));
   };
 
   const handleNext = () => {
-    if (index + 1 >= rounds.length) {
-      setDone(true);
-      if (!reportedRef.current) {
-        reportedRef.current = true;
-        onFinish(score);
+    if (session.index + 1 >= rounds.length) {
+      if (!session.done) {
         playTone(soundEnabled, 'win');
+        onFinish({
+          score: session.score,
+          maxScore: rounds.length * 15,
+          correctCount: session.correctCount,
+          partialCount: session.partialCount,
+          totalRounds: rounds.length,
+          hintsUsed: session.hintsUsed,
+        });
       }
+      setSession((prev) => ({ ...prev, done: true }));
       return;
     }
-    setIndex((i) => i + 1);
-    setPicked(null);
+    setSession((prev) => ({ ...prev, index: prev.index + 1 }));
   };
 
   const handleReplay = () => {
-    reportedRef.current = false;
-    setSessionSeed((s) => s + 1);
-    setIndex(0);
-    setPicked(null);
-    setScore(0);
-    setCorrectCount(0);
-    setStreak(0);
-    setBestStreak(0);
-    setDone(false);
+    setSession(createCultismSession());
   };
 
-  if (done) {
+  if (session.done) {
     return (
       <GameSummaryCard
-        title="Traducătorul de cultisme"
-        score={score}
+        title={meta.title}
+        score={session.score}
         maxScore={rounds.length * 15}
-        correctCount={correctCount}
+        correctCount={session.correctCount}
+        partialCount={session.partialCount}
         totalRounds={rounds.length}
-        bestStreak={bestStreak}
+        hintsUsed={session.hintsUsed}
+        bestStreak={session.bestStreak}
+        bestScore={bestScore}
+        onReviewLastRound={() =>
+          setSession((prev) => ({ ...prev, done: false, index: rounds.length - 1 }))
+        }
         onReplay={handleReplay}
         onMenu={onSwitchMenu}
       />
     );
   }
 
-  const wasCorrect = picked !== null && shuffledOptions[picked]?.isCorrect;
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DED7CA] dark:border-[#332D27]">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            Traducătorul de cultisme
-          </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
-            Alegeți formularea firească și clară pentru enunțul încărcat cu cultisme.
-          </p>
+          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+            {meta.title}
+          </h2>
+          {lastPerformance && (
+            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
+              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
+              Record: {bestScore} p
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
           <span>
-            Replica {index + 1} / {rounds.length}
+            Replica {session.index + 1} / {rounds.length}
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {score} p
+            {session.score} p
           </span>
         </div>
       </div>
 
-      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-6">
+      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-[#78716C] dark:text-[#A39A8E]">
+            {rs.attemptsUsed === 1 && rs.roundOutcome === null
+              ? 'A doua încercare (7 p parțial disponibile)'
+              : 'Încercarea 1 (15 p integral)'}
+          </span>
+
+          {rs.roundOutcome === null && (
+            <button
+              type="button"
+              onClick={handleUseHint}
+              disabled={rs.hintActive}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-default bg-[#FEF3C7]/70 dark:bg-[#78350F]/30 border-[#F59E0B]/50 text-[#92400E] dark:text-[#FCD34D] hover:bg-[#FEF3C7] dark:hover:bg-[#78350F]/50"
+            >
+              <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{rs.hintActive ? 'Indiciu activ (-4 p)' : 'Indiciu (-4 p)'}</span>
+            </button>
+          )}
+        </div>
+
+        {rs.hintActive && (
+          <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
+            <strong>Indiciu (-4 p):</strong> {current.hint}
+          </div>
+        )}
+
         <div className="p-5 bg-[#F2EDE4] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg space-y-2">
           <div className="flex items-center gap-2 text-xs text-[#7C1D26] dark:text-[#E06C78] font-semibold">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Exprimare pretențioasă ({current.highlightedSnobbery})</span>
           </div>
-          <p className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+          <p className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] text-justify">
             „{current.pompousSentence}”
           </p>
         </div>
 
+        {rs.attemptsUsed === 1 && rs.roundOutcome === null && (
+          <p className="text-xs sm:text-sm font-medium text-[#92400E] dark:text-[#FCD34D] bg-[#FFFBEB] dark:bg-[#78350F]/25 border border-[#FCD34D]/60 rounded-md px-3.5 py-2.5 text-justify">
+            Varianta aleasă anterior păstrează o formulare improprie. Mai aveți o încercare
+            pentru punctaj parțial (+{rs.hintActive ? 3 : 7} p)!
+          </p>
+        )}
+
         <div className="space-y-3">
           {shuffledOptions.map((opt, idx) => {
-            const isPickedThis = picked === idx;
+            const isEliminated = rs.eliminatedIndices.includes(idx);
+            const isResolved = rs.roundOutcome !== null;
+            const isPickedThis = rs.picked === idx;
+
             let rowStyle =
               'bg-[#FBF9F5] dark:bg-[#25211D] border-[#DED7CA] dark:border-[#332D27] text-[#1C1917] dark:text-[#F5F2EB] hover:bg-[#F2EDE4] dark:hover:bg-[#2F2A24]';
 
-            if (picked !== null) {
+            if (isResolved) {
               if (opt.isCorrect) {
                 rowStyle =
                   'bg-[#ECFDF5] dark:bg-[#064E3B]/40 border-[#059669] dark:border-[#6EE7B7] text-[#14532D] dark:text-[#A7F3D0] font-medium';
-              } else if (isPickedThis) {
+              } else if (isPickedThis || isEliminated) {
                 rowStyle =
                   'bg-[#FEF2F2] dark:bg-[#7F1D1D]/40 border-[#DC2626] dark:border-[#FCA5A5] text-[#991B1B] dark:text-[#FECACA]';
               }
+            } else if (isEliminated) {
+              rowStyle =
+                'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B] text-[#991B1B] dark:text-[#FECACA] opacity-65 cursor-not-allowed line-through';
             }
 
             return (
               <button
                 key={idx}
                 type="button"
-                disabled={picked !== null}
+                disabled={isResolved || isEliminated}
                 onClick={() => handleChoose(idx)}
                 className={`w-full text-justify px-4 py-3.5 rounded-md border text-sm sm:text-base transition-colors cursor-pointer min-h-[48px] leading-relaxed ${rowStyle}`}
               >
@@ -1468,29 +2487,64 @@ const CultismGame: React.FC<{
           })}
         </div>
 
-        {picked !== null && (
+        {rs.roundOutcome === null && session.index > 0 && (
+          <div>
+            <button
+              type="button"
+              onClick={handlePrev}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Enunțul anterior</span>
+            </button>
+          </div>
+        )}
+
+        {rs.roundOutcome !== null && (
           <div
             className={`p-5 rounded-md border space-y-2 ${
-              wasCorrect
+              rs.roundOutcome === 'full'
                 ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/35 border-[#A7F3D0] dark:border-[#047857]'
+                : rs.roundOutcome === 'partial'
+                ? 'bg-[#FFFBEB] dark:bg-[#78350F]/30 border-[#FCD34D] dark:border-[#B45309]'
                 : 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B]'
             }`}
           >
             <p className="text-sm font-semibold text-justify">
-              {wasCorrect
-                ? 'Exprimare corectă și firească! +15 puncte'
-                : 'Varianta aleasă păstrează o formulare improprie sau pretențioasă.'}
+              {rs.roundOutcome === 'full'
+                ? `Exprimare corectă și firească din prima încercare! +${rs.roundPoints} puncte${
+                    rs.hintActive ? ' (cu indiciu -4 p)' : ''
+                  }`
+                : rs.roundOutcome === 'partial'
+                ? `Punctaj parțial din a doua încercare (+${rs.roundPoints} p${
+                    rs.hintActive ? ' cu indiciu -4 p' : ''
+                  }): expresie corectă identificată!`
+                : 'Răspuns inexact la ambele încercări (0 p).'}
             </p>
             <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.explanation}
             </p>
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {session.index > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Enunțul anterior</span>
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleNext}
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
               >
-                <span>{index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Replica următoare'}</span>
+                <span>
+                  {session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Replica următoare'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

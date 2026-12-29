@@ -5,6 +5,7 @@ export interface SurgeonRound {
   healthyResult: string;
   funnyDiagnosis: string;
   categoryLabel: string;
+  hint: string;
 }
 
 export interface ComicPearlRound {
@@ -14,6 +15,7 @@ export interface ComicPearlRound {
   choices?: string[];
   correctChoiceIdx?: number;
   explanation: string;
+  hint: string;
 }
 
 export interface AlchemistRound {
@@ -24,6 +26,7 @@ export interface AlchemistRound {
   correctIndex: 0 | 1;
   wrongTease: string;
   correctNote: string;
+  hint: string;
   visualPair:
     | 'peanut-spider'
     | 'wheel-bag'
@@ -44,35 +47,39 @@ export interface CultismRound {
   options: [string, string, string];
   correctIndex: 0 | 1 | 2;
   explanation: string;
+  hint: string;
 }
 
 export const SURGEON_ROUNDS: SurgeonRound[] = [
   {
     id: 'surg-1',
-    tokens: ['trupurile', 'neînsuflețite', 'ale', 'cadavrelor', 'celor', 'decedați'],
-    redundantIndices: [0, 1, 4, 5],
-    healthyResult: 'cadavrele (sau: trupurile neînsuflețite ale celor decedați)',
+    tokens: ['Au', 'ridicat', 'cadavrele', 'neînsuflețite', 'ale', 'celor', 'decedați'],
+    redundantIndices: [3, 4, 5, 6],
+    healthyResult: 'Au ridicat cadavrele (sau: trupurile neînsuflețite ale celor decedați)',
     funnyDiagnosis:
-      'Ați eliminat un pleonasm triplu. Substantivul „cadavru” denumește deja un trup neînsuflețit al unei persoane decedate, astfel încât reluările devin redundante.',
-    categoryLabel: 'Pleonasm triplu',
+      'Pleonasm multiplu: substantivul „cadavru” denumește deja un trup neînsuflețit al unei persoane decedate, astfel încât atât adjectivul „neînsuflețite”, cât și grupul „ale celor decedați” devin redundante.',
+    categoryLabel: 'Pleonasm multiplu',
+    hint: 'Păstrați substantivul central („cadavrele”); cele 4 cuvinte de după el dublează sensuri deja cuprinse în acest cuvânt.',
   },
   {
     id: 'surg-2',
-    tokens: ['am', 'comandat', 'roșii', 'pomodoro'],
+    tokens: ['Am', 'comandat', 'roșii', 'pomodoro'],
     redundantIndices: [3],
-    healthyResult: 'am comandat roșii',
+    healthyResult: 'Am comandat roșii',
     funnyDiagnosis:
-      'În limba italiană, „pomodoro” înseamnă chiar „roșie”, ceea ce face alăturarea celor doi termeni pleonastică.',
+      'Pleonasm bilingv: în limba italiană, „pomodoro” înseamnă chiar „roșie”, ceea ce face alăturarea celor doi termeni redundantă.',
     categoryLabel: 'Pleonasm bilingv',
+    hint: 'Trebuie eliminat 1 cuvânt împrumutat din italiană care traduce exact substantivul românesc de lângă el.',
   },
   {
     id: 'surg-3',
     tokens: ['un', 'fresh', 'proaspăt', 'de', 'portocale'],
     redundantIndices: [2],
-    healthyResult: 'un suc proaspăt (sau: un fresh) de portocale',
+    healthyResult: 'un suc proaspăt de portocale (sau: un fresh de portocale)',
     funnyDiagnosis:
-      'Împrumutul „fresh” înseamnă deja „proaspăt”, astfel încât alăturarea adjectivului „proaspăt” este redundantă.',
+      'Pleonasm bilingv: împrumutul „fresh” înseamnă deja „proaspăt”, astfel încât alăturarea adjectivului „proaspăt” este redundantă.',
     categoryLabel: 'Pleonasm bilingv',
+    hint: 'Trebuie eliminat 1 adjectiv românesc ce dublează sensul termenului alăturat.',
   },
   {
     id: 'surg-4',
@@ -80,35 +87,39 @@ export const SURGEON_ROUNDS: SurgeonRound[] = [
     redundantIndices: [2, 3],
     healthyResult: 'un rizoto cu ciuperci',
     funnyDiagnosis:
-      'Termenul „rizoto” denumește un preparat pe bază de orez; precizarea „de orez” este inutilă.',
+      'Pleonasm culinar: termenul „rizoto” denumește un preparat pe bază de orez; precizarea „de orez” este inutilă.',
     categoryLabel: 'Pleonasm culinar',
+    hint: 'Eliminați 2 cuvinte (prepoziția și ingredientul de bază inclus deja în numele preparatului italian).',
   },
   {
     id: 'surg-5',
     tokens: ['șuncă', 'prosciutto', 'pe', 'felie'],
     redundantIndices: [1],
-    healthyResult: 'șuncă pe felie (sau: prosciutto pe felie)',
+    healthyResult: 'șuncă pe felie',
     funnyDiagnosis:
-      'Cuvântul italian „prosciutto” înseamnă „șuncă”, deci alăturarea ambilor termeni formează un pleonasm.',
+      'Pleonasm culinar: cuvântul italian „prosciutto” înseamnă „șuncă”, deci alăturarea ambilor termeni este redundantă.',
     categoryLabel: 'Pleonasm culinar',
+    hint: 'Eliminați 1 cuvânt italian care are exact același înțeles cu primul substantiv.',
   },
   {
     id: 'surg-6',
-    tokens: ['un', 'panaceu', 'universal', 'pentru', 'toate'],
-    redundantIndices: [2],
-    healthyResult: 'un panaceu pentru toate',
+    tokens: ['Nu', 'există', 'un', 'panaceu', 'universal', 'pentru', 'toate'],
+    redundantIndices: [4, 5, 6],
+    healthyResult: 'Nu există un panaceu (sau: un remediu universal)',
     funnyDiagnosis:
-      'Un „panaceu” este, prin definiție, un remediu universal; adjectivul „universal” repetă inutil această idee.',
+      'Pleonasm lexical: un „panaceu” este, prin definiție, un remediu universal, pentru toate bolile sau relele; prin urmare, atât „universal”, cât și „pentru toate” repetă inutil același sens.',
     categoryLabel: 'Pleonasm lexical',
+    hint: 'Substantivul „panaceu” înseamnă deja „remediu universal, pentru toate”; eliminați toate cele 3 cuvinte de la final.',
   },
   {
     id: 'surg-7',
-    tokens: ['a', 'colaborat', 'bine', 'între', 'ei'],
-    redundantIndices: [3, 4],
-    healthyResult: 'a colaborat bine',
+    tokens: ['Elevii', 'au', 'colaborat', 'bine', 'între', 'ei'],
+    redundantIndices: [4, 5],
+    healthyResult: 'Elevii au colaborat bine',
     funnyDiagnosis:
-      'Elementul „co-” din verbul „a colabora” exprimă deja ideea de acțiune comună („între ei” / „împreună”).',
-    categoryLabel: 'Pleonasm verbal',
+      'Pleonasm verbal: elementul „co-” din verbul „a colabora” exprimă deja ideea de acțiune comună („între ei” / „împreună”).',
+    categoryLabel: 'Pleonasm în grupul verbal',
+    hint: 'Prefixul „co-” arată deja acțiunea reciprocă; eliminați cele 2 cuvinte de la final.',
   },
   {
     id: 'surg-8',
@@ -116,44 +127,99 @@ export const SURGEON_ROUNDS: SurgeonRound[] = [
     redundantIndices: [2, 3],
     healthyResult: 'o avalanșă pe versant',
     funnyDiagnosis:
-      'Substantivul „avalanșă” desemnează o masă de zăpadă care se prăvălește de pe versanți, motiv pentru care determinarea „de zăpadă” este redundantă.',
-    categoryLabel: 'Pleonasm nominal',
+      'Pleonasm lexical: substantivul „avalanșă” desemnează o masă de zăpadă care se prăvălește de pe versanți, motiv pentru care determinarea „de zăpadă” este redundantă.',
+    categoryLabel: 'Pleonasm lexical',
+    hint: 'Eliminați cele 2 cuvinte care numesc materia evidentă din definiția „avalanșei”.',
   },
   {
     id: 'surg-9',
-    tokens: ['a', 'urmat', 'o', 'scurtă', 'alocuțiune', 'amplă'],
-    redundantIndices: [5],
-    healthyResult: 'a urmat o scurtă alocuțiune (simplu: o alocuțiune)',
+    tokens: ['A', 'urmat', 'o', 'scurtă', 'alocuțiune', 'amplă'],
+    redundantIndices: [3, 5],
+    healthyResult: 'A urmat o alocuțiune (sau: o cuvântare amplă)',
     funnyDiagnosis:
-      '„Alocuțiune” înseamnă o cuvântare scurtă; alăturarea adjectivului „amplă” creează o contradicție internă.',
-    categoryLabel: 'Pleonasm și contradicție',
+      'Abatere dublă (pleonasm și contradicție internă): „alocuțiune” înseamnă „cuvântare scurtă”, astfel că „scurtă” este pleonasm, iar „amplă” creează o contradicție internă.',
+    categoryLabel: 'Pleonasm și contradicție internă',
+    hint: 'Substantivul „alocuțiune” înseamnă „cuvântare scurtă”: un adjectiv repetă acest sens, iar celălalt îl contrazice (2 cuvinte de eliminat).',
   },
   {
     id: 'surg-10',
-    tokens: ['aproximativ', 'circa', 'zece', 'elevi'],
-    redundantIndices: [1],
-    healthyResult: 'aproximativ zece elevi',
+    tokens: ['A', 'anticipat', 'dinainte', 'rezultatul', 'concursului'],
+    redundantIndices: [2],
+    healthyResult: 'A anticipat rezultatul concursului',
     funnyDiagnosis:
-      'Cuvintele „aproximativ” și „circa” exprimă același sens de estimare și nu trebuie alăturate.',
-    categoryLabel: 'Pleonasm de aproximare',
+      'Pleonasm verbal: verbul „a anticipa” înseamnă „a prevedea sau a face ceva înainte de termen”, deci adverbul „dinainte” dublează inutil această idee.',
+    categoryLabel: 'Pleonasm în grupul verbal',
+    hint: 'Eliminați 1 adverb al cărui sens este deja cuprins în verbul „a anticipa”.',
   },
   {
     id: 'surg-11',
     tokens: ['o', 'babă', 'tânără', 'la', 'poartă'],
     redundantIndices: [2],
-    healthyResult: 'o femeie tânără / o babă la poartă',
+    healthyResult: 'o babă la poartă (sau: o femeie tânără la poartă)',
     funnyDiagnosis:
-      'Sensul cuvântului „babă” (femeie în vârstă) este incompatibil cu determinantul „tânără”, rezultând o contradicție internă.',
+      'Contradicție internă (nu pleonasm): sensul cuvântului „babă” (femeie bătrână) este incompatibil cu adjectivul „tânără”.',
     categoryLabel: 'Contradicție internă',
+    hint: 'Verificați dacă substantivul și adjectivul se potrivesc ca vârstă (1 cuvânt incompatibil).',
   },
   {
     id: 'surg-12',
-    tokens: ['a', 'ieșit', 'pe', 'o', 'bicicletă', 'cu', 'trei', 'roți'],
+    tokens: ['A', 'ieșit', 'pe', 'o', 'bicicletă', 'cu', 'trei', 'roți'],
     redundantIndices: [5, 6, 7],
-    healthyResult: 'a ieșit pe o tricicletă (sau: pe o bicicletă)',
+    healthyResult: 'A ieșit pe o bicicletă (sau: pe o tricicletă)',
     funnyDiagnosis:
-      'Elementul „bi-” indică două roți; un vehicul cu trei roți se numește „tricicletă”, nu „bicicletă”.',
+      'Contradicție internă: elementul „bi-” indică două roți; un vehicul cu trei roți se numește „tricicletă”, nu „bicicletă”.',
     categoryLabel: 'Contradicție internă',
+    hint: 'Eliminați grupul de 3 cuvinte de la sfârșit care contrazice prefixul „bi-” („două”).',
+  },
+  {
+    id: 'surg-13',
+    tokens: ['Privește', 'retrospectiv', 'spre', 'viitor'],
+    redundantIndices: [1],
+    healthyResult: 'Privește spre viitor (sau: Privește retrospectiv spre trecut)',
+    funnyDiagnosis:
+      'Contradicție internă: „retrospectiv” înseamnă „orientat spre trecut”, fiind incompatibil cu direcția „spre viitor”.',
+    categoryLabel: 'Contradicție internă',
+    hint: 'Eliminați 1 adverb care indică privirea spre trecut, în contradicție cu substantivul final.',
+  },
+  {
+    id: 'surg-14',
+    tokens: ['Copilul', 'a', 'mers', 'pe', 'jos', 'până', 'la', 'școală'],
+    redundantIndices: [],
+    healthyResult: 'Copilul a mers pe jos până la școală',
+    funnyDiagnosis:
+      'Structură corectă, fără abateri! „A merge pe jos” nu este pleonasm, deoarece „a merge” are sens general (se poate merge cu trenul, cu mașina ori cu bicicleta), iar „pe jos” precizează modul deplasării.',
+    categoryLabel: 'Structură corectă (fără abateri)',
+    hint: 'Gândiți-vă dacă verbul „a merge” presupune obligatoriu mersul fără mijloc de transport.',
+  },
+  {
+    id: 'surg-15',
+    tokens: ['S-a', 'întors', 'acasă', 'înainte', 'de', 'furtună'],
+    redundantIndices: [],
+    healthyResult: 'S-a întors acasă înainte de furtună',
+    funnyDiagnosis:
+      'Structură corectă, fără abateri! Spre deosebire de pleonasmul „a se întoarce înapoi”, adverbul „acasă” arată destinația și aduce o informație necesară.',
+    categoryLabel: 'Structură corectă (fără abateri)',
+    hint: 'Deosebiți pleonasmul „a se întoarce înapoi” de indicarea corectă a locului de destinație.',
+  },
+  {
+    id: 'surg-16',
+    tokens: ['A', 'urcat', 'treptele', 'înalte', 'ale', 'muzeului'],
+    redundantIndices: [],
+    healthyResult: 'A urcat treptele înalte ale muzeului',
+    funnyDiagnosis:
+      'Structură corectă, fără abateri! Spre deosebire de pleonasmul „a urca sus”, precizarea obiectului („treptele înalte”) este firească și corectă.',
+    categoryLabel: 'Structură corectă (fără abateri)',
+    hint: 'Verificați dacă există vreun adverb redundant (precum „sus”) sau doar o precizare firească.',
+  },
+  {
+    id: 'surg-17',
+    tokens: ['A', 'izbucnit', 'o', 'ploaie', 'rece', 'de', 'vară'],
+    redundantIndices: [],
+    healthyResult: 'A izbucnit o ploaie rece de vară',
+    funnyDiagnosis:
+      'Structură corectă, fără abateri! Nu există nici pleonasm, nici contradicție internă: o ploaie de vară poate fi rece, iar fiecare determinare adaugă o informație distinctă.',
+    categoryLabel: 'Structură corectă (fără abateri)',
+    hint: 'Analizați dacă determinările „rece” și „de vară” se contrazic cu adevărat sau descriu o situație firească.',
   },
 ];
 
@@ -170,6 +236,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     correctChoiceIdx: 0,
     explanation:
       '„A recidiva” se folosește doar pentru greșeli, abateri sau infracțiuni, nu pentru rezultate meritorii.',
+    hint: 'Verificați dacă verbul folosit se potrivește în mod normal unei fapte bune sau unei abateri repetate.',
   },
   {
     id: 'perl-2',
@@ -183,6 +250,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     correctChoiceIdx: 0,
     explanation:
       'Cuvintele „șansă” și „ocazie” exprimă posibilități favorabile. Repetenția este un risc, nu o șansă.',
+    hint: 'Observați contrastul dintre un cuvânt pozitiv („șanse”) și rezultatul negativ al propoziției.',
   },
   {
     id: 'perl-3',
@@ -196,6 +264,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     correctChoiceIdx: 0,
     explanation:
       'Verbul „a risca” presupune un pericol sau o pierdere, fiind nepotrivit pentru o reușită.',
+    hint: 'Analizați dacă „a risca” poate introduce o reușită dorită.',
   },
   {
     id: 'perl-4',
@@ -209,6 +278,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     correctChoiceIdx: 0,
     explanation:
       'Se acordă premii, burse sau distincții; amenzile se aplică ori se dau.',
+    hint: 'Gândiți-vă ce fel de lucruri se „acordă” (premii, burse) spre deosebire de sancțiuni.',
   },
   {
     id: 'perl-5',
@@ -216,6 +286,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     isComicPearl: false,
     explanation:
       'Enunțul este corect: pentru coborârea pe Lună, termenul propriu este „a aseleniza” (nu „a ateriza”).',
+    hint: 'Elementul „selen-” din verb face trimitere directă la Lună.',
   },
   {
     id: 'perl-6',
@@ -223,25 +294,27 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     isComicPearl: true,
     choices: [
       'Cearcănele căpătate în închisoare au devenit o amintire.',
-      'Cearcănele câștigate la concurs în închisoare.',
-      'Cearcănele moștenite cu mândrie în închisoare.',
+      'Cearcănele câștigate în închisoare au devenit o amintire.',
+      'Cearcănele moștenite cu mândrie au devenit o amintire.',
     ],
     correctChoiceIdx: 0,
     explanation:
       'Verbul „a dobândi” se asociază cu bunuri, merite sau calități, nu cu aspecte neplăcute precum cearcănele.',
+    hint: 'Verificați dacă verbul „a dobândi” se folosește pentru neajunsuri sau pentru lucruri dorite.',
   },
   {
     id: 'perl-7',
     headline: 'Profesorii ne instigau zilnic la creativitate.',
     isComicPearl: true,
     choices: [
-      'Profesorii ne îndemnau (încurajau) zilnic spre creativitate.',
+      'Profesorii ne îndemnau zilnic la creativitate.',
       'Profesorii ne provocau comploturi de creativitate.',
-      'Profesorii ne ațâțau la artă.',
+      'Profesorii ne ațâțau zilnic la artă.',
     ],
     correctChoiceIdx: 0,
     explanation:
       '„A instiga” înseamnă a îndemna la o faptă reprobabilă sau ilegală; pentru îndemnurile constructive se folosește „a îndemna” sau „a încuraja”.',
+    hint: 'Termenul „a instiga” are o conotație juridică negativă (a împinge la fapte rele).',
   },
   {
     id: 'perl-8',
@@ -255,6 +328,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     correctChoiceIdx: 0,
     explanation:
       'Adjectivul „afectat” exprimă o pagubă sau o consecință negativă, incompatibilă cu ideea de reducere avantajoasă de preț.',
+    hint: 'Observați dacă „afectate” sugerează o pagubă sau un avantaj comercial.',
   },
   {
     id: 'perl-9',
@@ -262,6 +336,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     isComicPearl: false,
     explanation:
       'Exprimare corectă: „fruntaș” se utilizează adecvat pentru performanțe și rezultate pozitive.',
+    hint: 'Sensul termenului „fruntaș” este în deplin acord cu o performanță pozitivă.',
   },
   {
     id: 'perl-10',
@@ -269,6 +344,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     isComicPearl: false,
     explanation:
       'Exprimare firească și corectă: „a avea ocazia” se potrivește situațiilor favorabile.',
+    hint: 'Verificați dacă „ocazia” și „bucuria” au aceeași orientare pozitivă de sens.',
   },
   {
     id: 'perl-11',
@@ -282,6 +358,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     correctChoiceIdx: 0,
     explanation:
       '„A se datora” și „datorită” introduc cauze favorabile; pentru accidente sau urmări nedorite se folosește „din cauza”.',
+    hint: 'Regula clasică distinge între „datorită / a se datora” (rezultat bun) și „din cauza” (rezultat nedorit).',
   },
   {
     id: 'perl-12',
@@ -295,6 +372,7 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
     correctChoiceIdx: 0,
     explanation:
       'O insultă nu constituie o „ocazie” favorabilă; în exprimarea îngrijită se folosește o formulare neutră.',
+    hint: 'Gândiți-vă dacă o insultă poate fi prezentată drept o „ocazie” ratată sau neratată.',
   },
 ];
 
@@ -309,6 +387,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
       'Paronimul „arahnide” desemnează clasa păianjenilor, nu fructele comestibile.',
     correctNote:
       '„Arahide” = alune americane; „arahnide” = clasa păianjenilor și scorpionilor.',
+    hint: 'Cuvântul cu „n” înainte de „i” provine din denumirea științifică a păianjenilor (Arachnida).',
     visualPair: 'peanut-spider',
   },
   {
@@ -320,6 +399,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
     wrongTease:
       'Ați selectat „geantă” (obiect de purtat) în locul termenului tehnic „jantă” (partea roții).',
     correctNote: 'Roata mașinii are „jantă”; la umăr purtăm „geantă”.',
+    hint: 'Termenul tehnic pentru roată începe cu „j” (din fr. jante), nu cu „ge”.',
     visualPair: 'wheel-bag',
   },
   {
@@ -332,6 +412,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
       'Termenul „neuroni” desemnează celulele nervoase, nu particulele din nucleul atomic.',
     correctNote:
       'Particulele din nucleul atomic sunt „neutroni”; celulele nervoase sunt „neuroni”.',
+    hint: 'Particula atomică este electric „neutră” — observați rădăcina cuvântului!',
     visualPair: 'atom-brain',
   },
   {
@@ -344,6 +425,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
       '„Nervologie” este o etimologie populară greșită; specialitatea medicală pentru rinichi este „nefrologie”.',
     correctNote:
       'Specialitatea medicală pentru afecțiunile renale este „nefrologie” (din gr. nephros).',
+    hint: 'Termenul medical corect provine din grecescul „nephros” (rinichi), fără legătură cu „nerv”.',
     visualPair: 'kidney-nerve',
   },
   {
@@ -356,6 +438,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
       '„Scrumbieră” este o etimologie populară formată prin apropiere de „scrumbie”.',
     correctNote:
       'Forma corectă este „scrumieră” (derivată de la „scrum”, nu de la peștele „scrumbie”).',
+    hint: 'Cuvântul se formează de la substantivul „scrum” + sufixul „-ieră” (fără „b”).',
     visualPair: 'ashtray-fish',
   },
   {
@@ -367,6 +450,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
     wrongTease:
       '„Benoclu” este o formă neliterară; instrumentul optic se numește „binoclu”.',
     correctNote: '„Binoclu” conține elementul „bi-” (doi ochi), nu „be-”.',
+    hint: 'Instrumentul are două lentile pentru ambii ochi — prefixul numeric corect este „bi-”.',
     visualPair: 'binoculars',
   },
   {
@@ -378,6 +462,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
     wrongTease:
       '„Piftea” reprezintă o formă hipercorectă neliterară; norma actuală impune „chiftea”.',
     correctNote: 'Forma literară acceptată în DOOM este „chiftea” (pl. chiftele).',
+    hint: 'În DOOM 3, forma literară începe cu grupul „chi-”, iar „pi-” este doar o hipercorectitudine regională.',
     visualPair: 'meatball',
   },
   {
@@ -390,6 +475,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
       '„Cremenal” este o etimologie populară neliterară folosită eronat în locul lui „tribunal”.',
     correctNote:
       'Instanța de judecată se numește „tribunal” („cremenal” este o etimologie populară).',
+    hint: 'Alegeți denumirea oficială a instanței de judecată, nu forma populară deformată.',
     visualPair: 'court',
   },
   {
@@ -401,6 +487,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
     wrongTease:
       '„Halviță” este o contaminare între „alviță” și „halva”; forma corectă este „alviță”.',
     correctNote: 'Forma corectă din dicționar este „alviță” (fără h- inițial).',
+    hint: 'Potrivit DOOM 3, acest desert nu împrumută litera „h” de la „halva”.',
     visualPair: 'candy',
   },
   {
@@ -412,6 +499,7 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
     wrongTease:
       '„Juristconsult” este o contaminare cu substantivul „jurist”; forma literară este „jurisconsult”.',
     correctNote: 'Forma literară este „jurisconsult” (fără „t” la mijloc).',
+    hint: 'Provine din latinescul „juris consultus” — fără litera „t” la îmbinarea celor două părți.',
     visualPair: 'lawyer',
   },
 ];
@@ -429,6 +517,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       '„Locație” înseamnă în română închiriere / chirie. Pentru spațiu sau punct de întâlnire spunem simplu „loc”.',
+    hint: 'În dicționarele românești, „locație” desemnează o chirie; folosiți substantivul simplu pentru spațiu.',
   },
   {
     id: 'cult-2',
@@ -442,6 +531,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       '„A se focusa” este un calc inutil după engleză; verbul firesc și precis în română este „a se concentra”.',
+    hint: 'Căutați verbul românesc încetățenit pentru orientarea atenției spre un scop.',
   },
   {
     id: 'cult-3',
@@ -455,6 +545,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       '„A suna înapoi” este o traducere mecanică din engleză („call back”). În română spunem „te sun eu” sau „revin cu un telefon”.',
+    hint: 'Adverbul „înapoi” este un calc după „back” și trebuie eliminat din formula de apelare.',
   },
   {
     id: 'cult-4',
@@ -468,6 +559,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       'Ospătarul „servește” masa, iar clienții „iau masa” și „mănâncă / beau”.',
+    hint: 'Clienții nu „servesc” masa altora, ci o „iau” și „mănâncă”.',
   },
   {
     id: 'cult-5',
@@ -481,6 +573,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       'În română „epic” ține de genul literar narativ; sensul preluat din engleză („extraordinar, spectaculos”) este cultism.',
+    hint: 'Înlocuiți „epic” (termen literar) cu un adjectiv propriu pentru un deznodământ surprinzător.',
   },
   {
     id: 'cult-6',
@@ -494,6 +587,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       'O persoană poate debuta pe scenă sau în literatură; o poezie pur și simplu „începe”.',
+    hint: 'Un text literar nu are un „debut” profesional sau sportiv — folosiți verbul simplu și firesc.',
   },
   {
     id: 'cult-7',
@@ -507,6 +601,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       '„A reloca” este un împrumut prețios inutil atunci când verbul simplu „a muta” este limpede și exact.',
+    hint: 'Alegeți verbul românesc simplu pentru schimbarea sălii de clasă.',
   },
   {
     id: 'cult-8',
@@ -520,6 +615,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       'În română „malițios” înseamnă „răutăcios, ironic” (despre oameni), nu „dăunător” pentru calculator.',
+    hint: 'Un program informatic nu este „ironic/răutăcios” ca o persoană, ci „periculos” sau „dăunător”.',
   },
   {
     id: 'cult-9',
@@ -533,6 +629,7 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       'Substantivele firești și corecte sunt „grație” și „calm”, nu derivatele artificiale „grațiozitate” și „calmitate”.',
+    hint: 'Alegeți formele scurte și firești din dicționar, nu substantivele lungite artificial cu „-itate”.',
   },
   {
     id: 'cult-10',
@@ -546,5 +643,6 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     correctIndex: 0,
     explanation:
       '„Topic” înseamnă în română „local, de uz extern”; pentru o temă de discuție spunem „subiect” sau „temă”.',
+    hint: 'Înlocuiți anglicismul „topic” cu substantivul românesc propriu pentru ideea discutată.',
   },
 ];

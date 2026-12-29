@@ -8,6 +8,8 @@ interface AppHeaderProps {
   isDark: boolean;
   onSetDark: (dark: boolean) => void;
   hideSearchAndDoom?: boolean;
+  disableHomeLink?: boolean;
+  centerMotto?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   onSearchEnter?: () => void;
@@ -22,6 +24,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   isDark,
   onSetDark,
   hideSearchAndDoom = false,
+  disableHomeLink = false,
+  centerMotto,
   searchValue = '',
   onSearchChange,
   onSearchEnter,
@@ -34,18 +38,28 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-sm border-b border-[#DED7CA] dark:border-[#332D27]">
-      <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 min-h-14 py-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 sm:gap-3">
         {/* Left group: LRC + (search bar with only magnifying glass) + compact DOOM3 button */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onGoHome}
-            aria-label="Înapoi la pagina principală LRC"
-            title="LRC — Pagina principală"
-            className="font-serif text-lg sm:text-xl font-bold tracking-wide text-[#7C1D26] dark:text-[#E06C78] hover:opacity-80 transition-opacity shrink-0 px-1.5 py-1 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
-          >
-            LRC
-          </button>
+        <div
+          className={`flex items-center gap-2 sm:gap-3 min-w-0 ${
+            centerMotto ? 'shrink-0' : 'flex-1'
+          }`}
+        >
+          {disableHomeLink ? (
+            <span className="font-serif text-lg sm:text-xl font-bold tracking-wide text-[#7C1D26] dark:text-[#E06C78] shrink-0 px-1.5 py-1 select-none">
+              LRC
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onGoHome}
+              aria-label="Înapoi la pagina principală LRC"
+              title="LRC — Pagina principală"
+              className="font-serif text-lg sm:text-xl font-bold tracking-wide text-[#7C1D26] dark:text-[#E06C78] hover:opacity-80 transition-opacity shrink-0 px-1.5 py-1 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
+            >
+              LRC
+            </button>
+          )}
 
           {!hideSearchAndDoom && (
             <>
@@ -116,6 +130,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </>
           )}
         </div>
+
+        {/* Optional centered creative/playful statement */}
+        {centerMotto && (
+          <p className="w-full md:w-auto md:flex-1 order-last md:order-none text-center font-serif italic text-xs sm:text-sm md:text-[15px] font-semibold text-[#7C1D26] dark:text-[#F09BA3] leading-tight px-1 sm:px-3">
+            {centerMotto}
+          </p>
+        )}
 
         {/* Right corner symbols */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
