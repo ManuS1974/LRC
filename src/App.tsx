@@ -1,18 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  BookOpen,
-  CheckSquare,
-  ChevronRight,
-  ExternalLink,
-  FileText,
-  Gamepad2,
-} from 'lucide-react';
-import { AppViewDestination, DocumentViewer } from './components/DocumentViewer';
+import { BookOpen, FileText } from 'lucide-react';
+import { DocumentViewer } from './components/DocumentViewer';
 import { QuizModule } from './components/QuizModule';
 import { GAMES_CATALOG, GameId, GamesModule } from './components/GamesModule';
-import { ThemeSwitch } from './components/ThemeSwitch';
-import { ProjectionButton } from './components/ProjectionButton';
-import { CenteredSearchBar } from './components/CenteredSearchBar';
+import { AppHeader } from './components/AppHeader';
+import { AppTitleBanner } from './components/AppTitleBanner';
+import { MainNavGrid, MainSection } from './components/MainNavGrid';
 import {
   ACCESS_CODE_SHA256,
   ACCESS_SESSION_KEY,
@@ -238,12 +231,11 @@ export function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const handleNavigate = (dest: AppViewDestination) => {
+  const handleNavigate = (dest: Exclude<MainSection, 'home'>) => {
     setViewerInitQuery('');
     setViewerInitSectionId(null);
     setInitialGameId(null);
     setView(dest);
-    window.scrollTo({ top: 0 });
   };
 
   let activeContent: React.ReactNode;
@@ -282,213 +274,71 @@ export function App() {
     activeContent = (
       <QuizModule
         onBack={handleReturnHome}
+        onNavigate={handleNavigate}
         isDark={isDark}
         onSetDark={setIsDark}
       />
     );
   } else {
+    const searchDropdown =
+      normalizedSearch.length > 0 ? (
+        <div className="bg-white dark:bg-[#1D1A17] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg divide-y divide-[#EBE5DA] dark:divide-[#2C2722] overflow-hidden shadow-lg text-left max-h-[65vh] overflow-y-auto">
+          {coverSearchResults.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-[#57534E] dark:text-[#B8B0A4] text-justify">
+              Nu s-au găsit rezultate pentru „{homeSearch.trim()}”.
+            </p>
+          ) : (
+            coverSearchResults.map((match) => (
+              <button
+                key={match.key}
+                type="button"
+                onClick={() => handleOpenSearchMatch(match)}
+                className="w-full text-left px-4 py-2.5 hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] transition-colors cursor-pointer"
+              >
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#7C1D26] dark:text-[#E06C78] font-medium">
+                  <span>{match.sourceLabel}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#1C1917] dark:text-[#F5F2EB] font-semibold">
+                    {match.title}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#44403C] dark:text-[#D6CFC4] line-clamp-2 mt-0.5 text-justify">
+                  {match.snippet}
+                </p>
+              </button>
+            ))
+          )}
+        </div>
+      ) : null;
+
     activeContent = (
-      <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] flex flex-col justify-center transition-colors">
-        <main className="w-full max-w-6xl mx-auto px-5 sm:px-10 py-8 sm:py-12">
-          {/* Top Utility Row: Projection Button + Icon-only Light / Night Mode Switch */}
-          <div className="flex items-center justify-end gap-2 pb-4">
-            <ProjectionButton />
-            <ThemeSwitch isDark={isDark} onSetDark={setIsDark} />
+      <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] flex flex-col transition-colors">
+        <AppHeader
+          onGoHome={handleReturnHome}
+          isDark={isDark}
+          onSetDark={setIsDark}
+          searchValue={homeSearch}
+          onSearchChange={setHomeSearch}
+          onSearchEnter={() => {
+            if (coverSearchResults.length > 0) {
+              handleOpenSearchMatch(coverSearchResults[0]);
+            }
+          }}
+          searchResults={searchDropdown}
+        />
+
+        <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 pb-8 flex-1 flex flex-col">
+          <AppTitleBanner />
+
+          {/* Compact Multi-Column Navigation Buttons */}
+          <div className="pb-6 mb-6 border-b border-[#DED7CA] dark:border-[#332D27]">
+            <MainNavGrid activeSection="home" onNavigate={handleNavigate} />
           </div>
 
-          {/* Elegant-Artistic Unique Title */}
-          <header className="text-center pb-8 sm:pb-10 border-b border-[#DED7CA] dark:border-[#332D27]">
-            <h1 className="font-serif text-[clamp(1.95rem,4.8vw,3.75rem)] font-semibold tracking-tight text-[#1C1917] dark:text-[#F5F2EB] leading-[1.12]">
-            Limba română{' '}
-            <span className="italic font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-              corectă
-            </span>{' '}
-            <span className="font-medium text-[#44403C] dark:text-[#B8B0A4]">(LRC)</span>
-          </h1>
-          <div
-            className="mx-auto mt-5 flex items-center justify-center gap-3"
-            aria-hidden="true"
-          >
-            <span className="h-px w-16 bg-[#C7BEB0] dark:bg-[#3F3831]" />
-            <span className="w-1.5 h-1.5 rotate-45 bg-[#7C1D26] dark:bg-[#E06C78]" />
-            <span className="h-px w-16 bg-[#C7BEB0] dark:bg-[#3F3831]" />
-          </div>
-
-          {/* Global Search Bar on Pag pornire */}
-          <div className="mt-7 max-w-md mx-auto relative">
-            <CenteredSearchBar
-              id="cover-search"
-              value={homeSearch}
-              onChange={setHomeSearch}
-              onEnter={() => {
-                if (coverSearchResults.length > 0) {
-                  handleOpenSearchMatch(coverSearchResults[0]);
-                }
-              }}
-            />
-
-            {normalizedSearch.length > 0 && (
-              <div className="mt-2 bg-white dark:bg-[#1D1A17] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg divide-y divide-[#EBE5DA] dark:divide-[#2C2722] overflow-hidden shadow-md text-left">
-                {coverSearchResults.length === 0 ? (
-                  <p className="px-4 py-3 text-sm text-[#57534E] dark:text-[#B8B0A4]">
-                    Nu s-au găsit rezultate pentru „{homeSearch.trim()}”.
-                  </p>
-                ) : (
-                  coverSearchResults.map((match) => (
-                    <button
-                      key={match.key}
-                      type="button"
-                      onClick={() => handleOpenSearchMatch(match)}
-                      className="w-full text-left px-4 py-3 hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-xs text-[#7C1D26] dark:text-[#E06C78] font-medium">
-                          <span>{match.sourceLabel}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-[#1C1917] dark:text-[#F5F2EB] font-semibold truncate">
-                            {match.title}
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#44403C] dark:text-[#D6CFC4] truncate mt-0.5">
-                          {match.snippet}
-                        </p>
-                      </div>
-                      <ChevronRight
-                        className="w-4 h-4 text-[#78716C] dark:text-[#A39A8E] shrink-0"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-        </header>
-
-        {/* Pag pornire Grid: Action Buttons + Curated Illustrations */}
-        <div className="pt-8 sm:pt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-          {/* Left Column: Navigation Buttons */}
-          <nav
-            aria-label="Pag pornire Limba română corectă"
-            className="lg:col-span-5 flex flex-col justify-center gap-3.5"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setViewerInitQuery('');
-                setViewerInitSectionId(null);
-                setView('abateri');
-              }}
-              className="group w-full flex items-center justify-between gap-4 px-5 py-4 bg-white dark:bg-[#1D1A17] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg text-left transition-colors min-h-[60px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
-            >
-              <span className="flex items-center gap-3.5 min-w-0">
-                <BookOpen
-                  className="w-5 h-5 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  Abateri lingvistice
-                </span>
-              </span>
-              <ChevronRight
-                className="w-5 h-5 text-[#78716C] dark:text-[#A39A8E] group-hover:text-[#7C1D26] dark:group-hover:text-[#E06C78] group-hover:translate-x-0.5 transition-all shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerInitQuery('');
-                setViewerInitSectionId(null);
-                setView('greseli');
-              }}
-              className="group w-full flex items-center justify-between gap-4 px-5 py-4 bg-white dark:bg-[#1D1A17] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg text-left transition-colors min-h-[60px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
-            >
-              <span className="flex items-center gap-3.5 min-w-0">
-                <FileText
-                  className="w-5 h-5 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  Greșeli frecvente
-                </span>
-              </span>
-              <ChevronRight
-                className="w-5 h-5 text-[#78716C] dark:text-[#A39A8E] group-hover:text-[#7C1D26] dark:group-hover:text-[#E06C78] group-hover:translate-x-0.5 transition-all shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-
-            <a
-              href="https://doom.lingv.ro/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group w-full flex items-center justify-between gap-4 px-5 py-4 bg-white dark:bg-[#1D1A17] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg text-left transition-colors min-h-[60px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
-            >
-              <span className="flex items-center gap-3.5 min-w-0">
-                <BookOpen
-                  className="w-5 h-5 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  DOOM 3 — Dicționarul ortografic, ortoepic și morfologic
-                </span>
-              </span>
-              <ExternalLink
-                className="w-4 h-4 text-[#78716C] dark:text-[#A39A8E] group-hover:text-[#7C1D26] dark:group-hover:text-[#E06C78] transition-colors shrink-0"
-                aria-hidden="true"
-              />
-            </a>
-
-            <button
-              type="button"
-              onClick={() => {
-                setInitialGameId(null);
-                setView('games');
-              }}
-              className="group w-full flex items-center justify-between gap-4 px-5 py-4 bg-white dark:bg-[#1D1A17] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg text-left transition-colors min-h-[60px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
-            >
-              <span className="flex items-center gap-3.5 min-w-0">
-                <Gamepad2
-                  className="w-5 h-5 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  Jocuri
-                </span>
-              </span>
-              <ChevronRight
-                className="w-5 h-5 text-[#78716C] dark:text-[#A39A8E] group-hover:text-[#7C1D26] dark:group-hover:text-[#E06C78] group-hover:translate-x-0.5 transition-all shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setView('quiz')}
-              className="group w-full flex items-center justify-between gap-4 px-5 py-4.5 bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] border border-[#64151D] dark:border-[#B23B46] rounded-lg text-left transition-colors min-h-[64px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer mt-0.5"
-            >
-              <span className="flex items-center gap-3.5 min-w-0">
-                <CheckSquare
-                  className="w-5 h-5 text-[#FBF9F5] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-xl sm:text-2xl font-semibold text-[#FBF9F5] leading-snug">
-                  Teste
-                </span>
-              </span>
-              <ChevronRight
-                className="w-5 h-5 text-[#FBF9F5]/85 group-hover:translate-x-0.5 transition-transform shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-          </nav>
-
-          {/* Right Column: Editorial Illustrations */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5 items-stretch">
+          {/* Editorial Illustrations */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-stretch flex-1">
             <figure className="flex flex-col bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg overflow-hidden">
-              <div className="relative flex-1 min-h-[240px] bg-[#EBE5DA] dark:bg-[#25211D]">
+              <div className="relative flex-1 min-h-[240px] max-h-[380px] bg-[#EBE5DA] dark:bg-[#25211D]">
                 {!heroImgError ? (
                   <img
                     src={doomHeroImg}
@@ -507,13 +357,13 @@ export function App() {
                   </div>
                 )}
               </div>
-              <figcaption className="px-4 py-3 text-xs font-serif italic text-[#57534E] dark:text-[#B8B0A4] border-t border-[#EBE5DA] dark:border-[#332D27] bg-white dark:bg-[#1D1A17]">
+              <figcaption className="px-4 py-3 text-xs font-serif italic text-[#57534E] dark:text-[#B8B0A4] border-t border-[#EBE5DA] dark:border-[#332D27] bg-white dark:bg-[#1D1A17] text-justify">
                 Dicționarul ortografic, ortoepic și morfologic al limbii române
               </figcaption>
             </figure>
 
             <figure className="flex flex-col bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg overflow-hidden">
-              <div className="relative flex-1 min-h-[240px] bg-[#EBE5DA] dark:bg-[#25211D]">
+              <div className="relative flex-1 min-h-[240px] max-h-[380px] bg-[#EBE5DA] dark:bg-[#25211D]">
                 {!accentImgError ? (
                   <img
                     src={grammarAccentImg}
@@ -532,12 +382,11 @@ export function App() {
                   </div>
                 )}
               </div>
-              <figcaption className="px-4 py-3 text-xs font-serif italic text-[#57534E] dark:text-[#B8B0A4] border-t border-[#EBE5DA] dark:border-[#332D27] bg-white dark:bg-[#1D1A17]">
+              <figcaption className="px-4 py-3 text-xs font-serif italic text-[#57534E] dark:text-[#B8B0A4] border-t border-[#EBE5DA] dark:border-[#332D27] bg-white dark:bg-[#1D1A17] text-justify">
                 Gramatica limbii române și lucrări normative de referință
               </figcaption>
             </figure>
           </div>
-        </div>
 
           <footer className="mt-10 pt-5 border-t border-[#DED7CA] dark:border-[#332D27] text-center">
             <p className="text-xs text-[#78716C] dark:text-[#A39A8E]">

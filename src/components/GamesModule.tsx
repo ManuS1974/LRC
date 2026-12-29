@@ -1,21 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
-  BookOpen,
   CheckCircle2,
-  CheckSquare,
-  ChevronRight,
-  ExternalLink,
-  FileText,
   Gamepad2,
   RefreshCw,
   Scale,
   Scissors,
   Sparkles,
   Trophy,
-  Volume2,
-  VolumeX,
   XCircle,
 } from 'lucide-react';
 import {
@@ -29,10 +21,9 @@ import {
   SurgeonRound,
 } from '../data/gamesData';
 import { ScrollNavControls } from './ScrollNavControls';
-import { ThemeSwitch } from './ThemeSwitch';
-import { ProjectionButton } from './ProjectionButton';
-import { CenteredSearchBar } from './CenteredSearchBar';
-import { AppViewDestination } from './DocumentViewer';
+import { AppHeader } from './AppHeader';
+import { AppTitleBanner } from './AppTitleBanner';
+import { MainNavGrid, MainSection } from './MainNavGrid';
 import surgeonImg from '../assets/images/game_chirurg_pleonasm_1797594546742.jpg';
 import pearlsImg from '../assets/images/game_perle_comice_1797594544510.jpg';
 import alchemistImg from '../assets/images/game_alchimist_cuvinte_1797594545825.jpg';
@@ -42,10 +33,17 @@ export type GameId = 'surgeon' | 'pearls' | 'alchemist' | 'cultisms';
 
 interface GamesModuleProps {
   onBack: () => void;
-  onNavigate: (dest: AppViewDestination) => void;
+  onNavigate: (dest: Exclude<MainSection, 'home'>) => void;
   isDark: boolean;
   onSetDark: (dark: boolean) => void;
   initialGameId?: GameId | null;
+}
+
+function jumpToElement(el: HTMLElement | null) {
+  if (!el) return;
+  const headerOffset = 64;
+  const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
 }
 
 const GAME_IMAGES: Record<GameId, string> = {
@@ -177,10 +175,14 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
     }
   });
 
+  const gameContentRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (initialGameId) {
       setActiveGame(initialGameId);
     }
+    const id = window.setTimeout(() => jumpToElement(gameContentRef.current), 30);
+    return () => window.clearTimeout(id);
   }, [initialGameId]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -240,320 +242,211 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
     });
   };
 
+  const handleSelectGame = (gameId: GameId) => {
+    setActiveGame(gameId);
+    window.setTimeout(() => jumpToElement(gameContentRef.current), 30);
+  };
+
+  const handleNavClick = (dest: Exclude<MainSection, 'home'>) => {
+    if (dest === 'games') {
+      setActiveGame(null);
+      setSearchQuery('');
+      window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
+      return;
+    }
+    onNavigate(dest);
+  };
+
   return (
     <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-20 bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-sm border-b border-[#DED7CA] dark:border-[#332D27]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center gap-2 shrink-0">
-            {activeGame ? (
-              <button
-                type="button"
-                onClick={() => setActiveGame(null)}
-                className="inline-flex items-center gap-2 text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] hover:underline whitespace-nowrap shrink-0 min-h-[40px] px-2 -ml-2 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Toate jocurile</span>
-              </button>
-            ) : (
-              <span className="font-serif text-base sm:text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] truncate">
-                Limba română corectă (LRC)
-              </span>
-            )}
+      <AppHeader
+        onGoHome={onBack}
+        isDark={isDark}
+        onSetDark={onSetDark}
+        searchValue={searchQuery}
+        onSearchChange={(val) => {
+          setSearchQuery(val);
+          if (activeGame && val.trim()) {
+            setActiveGame(null);
+          }
+          if (val.trim()) {
+            window.setTimeout(() => jumpToElement(gameContentRef.current), 30);
+          }
+        }}
+        showSoundToggle={true}
+        soundEnabled={soundEnabled}
+        onToggleSound={() => setSoundEnabled((s) => !s)}
+      />
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-8 pb-8">
+        <AppTitleBanner compact />
+
+        <div className="pb-4 mb-4 border-b border-[#DED7CA] dark:border-[#332D27]">
+          <MainNavGrid activeSection="games" onNavigate={handleNavClick} />
+        </div>
+
+        {/* Compact 4-Column Game Sub-Buttons */}
+        <div className="pb-5 mb-5 border-b border-[#DED7CA] dark:border-[#332D27]">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {GAMES_CATALOG.map((game) => {
+              const isActive = activeGame === game.id;
+              return (
+                <button
+                  key={game.id}
+                  type="button"
+                  onClick={() => handleSelectGame(game.id)}
+                  aria-pressed={isActive}
+                  className={`w-full px-2.5 py-2 min-h-[40px] rounded-md border text-xs sm:text-sm font-medium text-center flex items-center justify-center leading-tight transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
+                    isActive
+                      ? 'bg-[#7C1D26] dark:bg-[#9E2A35] border-[#64151D] dark:border-[#B23B46] text-white'
+                      : 'bg-white dark:bg-[#1D1A17] border-[#D6CEBE] dark:border-[#332D27] text-[#1C1917] dark:text-[#F5F2EB] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F]'
+                  }`}
+                >
+                  <span>{game.title}</span>
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          {activeGame && (
-            <span className="hidden md:block font-serif text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] truncate">
-              Limba română corectă (LRC)
-            </span>
-          )}
+        <div ref={gameContentRef} className="scroll-mt-16">
+          {!activeGame ? (
+            <div>
+              <div className="pb-6 border-b border-[#DED7CA] dark:border-[#332D27]">
+                <p className="text-xs tracking-widest uppercase text-[#78716C] dark:text-[#A39A8E] mb-1.5">
+                  Atelier ludic de exprimare corectă
+                </p>
+                <h2 className="font-serif text-[clamp(1.5rem,3.2vw,2.1rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight">
+                  Jocuri lingvistice
+                </h2>
+                <p className="mt-3 text-[15px] leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                  Patru jocuri interactive ilustrate pentru exersarea normei literare:
+                  eliminarea pleonasmelor, recunoașterea structurilor involuntar comice,
+                  diferențierea paronimelor și evitarea cultismelor.
+                </p>
+              </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((s) => !s)}
-              aria-label={soundEnabled ? 'Oprește sunetul' : 'Pornește sunetul'}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#44403C] dark:text-[#D6CFC4] bg-[#F2EDE4] dark:bg-[#1D1A17] hover:bg-[#E7DFD1] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-3.5 h-3.5 text-[#7C1D26] dark:text-[#E06C78]" aria-hidden="true" />
+              {filteredGames.length === 0 ? (
+                <div className="mt-8 py-12 text-center text-sm text-[#57534E] dark:text-[#B8B0A4] border border-[#DED7CA] dark:border-[#332D27] rounded-lg bg-[#F2EDE4]/40 dark:bg-[#1D1A17]">
+                  Nu s-a găsit niciun joc care să corespundă căutării.
+                </div>
               ) : (
-                <VolumeX className="w-3.5 h-3.5 text-[#78716C]" aria-hidden="true" />
+                <div className="pt-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+                  {filteredGames.map((game) => {
+                    const best = bestScores[game.id] ?? 0;
+                    const maxPts = game.roundsPerSession * game.pointsPerRound;
+                    const hasImgError = imgErrors[game.id];
+
+                    return (
+                      <article
+                        key={game.id}
+                        className="flex flex-col bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg overflow-hidden"
+                      >
+                        <div className="grid grid-cols-1 sm:grid-cols-12 flex-1">
+                          <div className="sm:col-span-5 bg-[#F2EDE4] dark:bg-[#25211D] min-h-[190px] sm:min-h-full relative overflow-hidden">
+                            {!hasImgError ? (
+                              <img
+                                src={GAME_IMAGES[game.id]}
+                                alt={`Ilustrație pentru jocul ${game.title}`}
+                                referrerPolicy="no-referrer"
+                                draggable={false}
+                                onError={() =>
+                                  setImgErrors((prev) => ({ ...prev, [game.id]: true }))
+                                }
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center p-6 bg-gradient-to-br from-[#F2EDE4] to-[#E5DDD0] dark:from-[#1D1A17] dark:to-[#28231F]">
+                                <Gamepad2 className="w-10 h-10 text-[#7C1D26] dark:text-[#E06C78]" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="sm:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A39A8E]">
+                                <span>{game.subtitle}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="tabular-nums">{game.roundsPerSession} runde</span>
+                              </div>
+                              <h3 className="font-serif text-[clamp(1.3rem,2.4vw,1.6rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
+                                {game.title}
+                              </h3>
+                              <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                                {game.description}
+                              </p>
+                            </div>
+
+                            <div className="pt-3 border-t border-[#EBE5DA] dark:border-[#2C2722] flex items-center justify-between gap-3">
+                              <span className="text-xs text-[#57534E] dark:text-[#B8B0A4] tabular-nums">
+                                {best > 0
+                                  ? `Record: ${best} / ${maxPts} p`
+                                  : `Maxim: ${maxPts} p`}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => handleSelectGame(game.id)}
+                                className="inline-flex items-center justify-center text-center px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
+                              >
+                                Joacă
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
               )}
-              <span className="hidden sm:inline">
-                {soundEnabled ? 'Sunet' : 'Fără sunet'}
-              </span>
-            </button>
-
-            <ProjectionButton />
-
-            <ThemeSwitch isDark={isDark} onSetDark={onSetDark} />
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
-        {/* Top Centered Search Bar ("Caută" + magnifying glass) */}
-        <div className="pb-6">
-          <CenteredSearchBar
-            id="games-top-search"
-            value={searchQuery}
-            onChange={(val) => {
-              setSearchQuery(val);
-              if (activeGame && val.trim()) {
-                setActiveGame(null);
-              }
-            }}
-          />
-        </div>
-
-        {/* 2-Column Home Page Navigation Buttons at Top ONLY (no separate Pag pornire button) */}
-        <nav
-          aria-label="Navigare secțiuni"
-          className="pb-8 mb-8 border-b border-[#DED7CA] dark:border-[#332D27]"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('abateri')}
-              className="group w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-white dark:bg-[#1D1A17] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg text-left transition-colors min-h-[54px] cursor-pointer"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <BookOpen
-                  className="w-4 h-4 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  Abateri lingvistice
-                </span>
-              </span>
-              <ChevronRight
-                className="w-4 h-4 text-[#78716C] dark:text-[#A39A8E] group-hover:translate-x-0.5 transition-transform shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('greseli')}
-              className="group w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-white dark:bg-[#1D1A17] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg text-left transition-colors min-h-[54px] cursor-pointer"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <FileText
-                  className="w-4 h-4 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  Greșeli frecvente
-                </span>
-              </span>
-              <ChevronRight
-                className="w-4 h-4 text-[#78716C] dark:text-[#A39A8E] group-hover:translate-x-0.5 transition-transform shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-
-            <a
-              href="https://doom.lingv.ro/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-white dark:bg-[#1D1A17] hover:bg-[#F2EDE4] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-lg text-left transition-colors min-h-[54px]"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <BookOpen
-                  className="w-4 h-4 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  DOOM 3 — Dicționarul ortografic, ortoepic și morfologic
-                </span>
-              </span>
-              <ExternalLink
-                className="w-4 h-4 text-[#78716C] dark:text-[#A39A8E] shrink-0"
-                aria-hidden="true"
-              />
-            </a>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveGame(null);
-                setSearchQuery('');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="group w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-[#F2EDE4] dark:bg-[#28231F] border border-[#7C1D26]/45 dark:border-[#E06C78]/45 rounded-lg text-left transition-colors min-h-[54px] cursor-pointer"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Gamepad2
-                  className="w-4 h-4 text-[#7C1D26] dark:text-[#E06C78] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                  Jocuri
-                </span>
-              </span>
-              <ChevronRight
-                className="w-4 h-4 text-[#78716C] dark:text-[#A39A8E] group-hover:translate-x-0.5 transition-transform shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('quiz')}
-              className="sm:col-span-2 group w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] border border-[#64151D] dark:border-[#B23B46] rounded-lg text-left transition-colors min-h-[54px] cursor-pointer"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <CheckSquare
-                  className="w-4 h-4 text-[#FBF9F5] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-serif text-lg font-semibold text-[#FBF9F5] leading-snug">
-                  Teste
-                </span>
-              </span>
-              <ChevronRight
-                className="w-4 h-4 text-[#FBF9F5]/85 group-hover:translate-x-0.5 transition-transform shrink-0"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-        </nav>
-
-        {!activeGame ? (
-          <div>
-            <div className="pb-8 border-b border-[#DED7CA] dark:border-[#332D27]">
-              <p className="text-xs tracking-widest uppercase text-[#78716C] dark:text-[#A39A8E] mb-2">
-                Atelier ludic de exprimare corectă
-              </p>
-              <h1 className="font-serif text-[clamp(1.65rem,3.6vw,2.25rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight">
-                Jocuri lingvistice
-              </h1>
-              <p className="mt-3 text-[15px] leading-relaxed text-[#44403C] dark:text-[#D6CFC4] max-w-3xl">
-                Patru jocuri interactive ilustrate pentru exersarea normei literare:
-                eliminarea pleonasmelor, recunoașterea structurilor involuntar comice,
-                diferențierea paronimelor și evitarea cultismelor.
-              </p>
             </div>
+          ) : (
+            <div className="max-w-3xl mx-auto">
+              {activeGame === 'surgeon' && (
+                <SurgeonGame
+                  soundEnabled={soundEnabled}
+                  onFinish={(score) => recordBestScore('surgeon', score)}
+                  onSwitchMenu={() => {
+                    setActiveGame(null);
+                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
+                  }}
+                />
+              )}
+              {activeGame === 'pearls' && (
+                <ComicPearlsGame
+                  soundEnabled={soundEnabled}
+                  onFinish={(score) => recordBestScore('pearls', score)}
+                  onSwitchMenu={() => {
+                    setActiveGame(null);
+                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
+                  }}
+                />
+              )}
+              {activeGame === 'alchemist' && (
+                <AlchemistGame
+                  soundEnabled={soundEnabled}
+                  onFinish={(score) => recordBestScore('alchemist', score)}
+                  onSwitchMenu={() => {
+                    setActiveGame(null);
+                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
+                  }}
+                />
+              )}
+              {activeGame === 'cultisms' && (
+                <CultismGame
+                  soundEnabled={soundEnabled}
+                  onFinish={(score) => recordBestScore('cultisms', score)}
+                  onSwitchMenu={() => {
+                    setActiveGame(null);
+                    window.setTimeout(() => jumpToElement(gameContentRef.current), 20);
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </div>
 
-            {filteredGames.length === 0 ? (
-              <div className="mt-8 py-12 text-center text-sm text-[#57534E] dark:text-[#B8B0A4] border border-[#DED7CA] dark:border-[#332D27] rounded-lg bg-[#F2EDE4]/40 dark:bg-[#1D1A17]">
-                Nu s-a găsit niciun joc care să corespundă căutării.
-              </div>
-            ) : (
-              <div className="pt-8 grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-                {filteredGames.map((game) => {
-                  const best = bestScores[game.id] ?? 0;
-                  const maxPts = game.roundsPerSession * game.pointsPerRound;
-                  const hasImgError = imgErrors[game.id];
-
-                  return (
-                    <article
-                      key={game.id}
-                      className="flex flex-col bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg overflow-hidden"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-12 flex-1">
-                        <div className="sm:col-span-5 bg-[#F2EDE4] dark:bg-[#25211D] min-h-[190px] sm:min-h-full relative overflow-hidden">
-                          {!hasImgError ? (
-                            <img
-                              src={GAME_IMAGES[game.id]}
-                              alt={`Ilustrație pentru jocul ${game.title}`}
-                              referrerPolicy="no-referrer"
-                              draggable={false}
-                              onError={() =>
-                                setImgErrors((prev) => ({ ...prev, [game.id]: true }))
-                              }
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center p-6 bg-gradient-to-br from-[#F2EDE4] to-[#E5DDD0] dark:from-[#1D1A17] dark:to-[#28231F]">
-                              <Gamepad2 className="w-10 h-10 text-[#7C1D26] dark:text-[#E06C78]" />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="sm:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
-                          <div className="space-y-2">
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A39A8E]">
-                              <span>{game.subtitle}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="tabular-nums">{game.roundsPerSession} runde</span>
-                            </div>
-                            <h2 className="font-serif text-[clamp(1.35rem,2.6vw,1.65rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                              {game.title}
-                            </h2>
-                            <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4]">
-                              {game.description}
-                            </p>
-                          </div>
-
-                          <div className="pt-3 border-t border-[#EBE5DA] dark:border-[#2C2722] flex items-center justify-between gap-3">
-                            <span className="text-xs text-[#57534E] dark:text-[#B8B0A4] tabular-nums">
-                              {best > 0
-                                ? `Record: ${best} / ${maxPts} p`
-                                : `Maxim: ${maxPts} p`}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveGame(game.id);
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
-                            >
-                              <span>Joacă</span>
-                              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="max-w-3xl mx-auto">
-            {activeGame === 'surgeon' && (
-              <SurgeonGame
-                soundEnabled={soundEnabled}
-                onFinish={(score) => recordBestScore('surgeon', score)}
-                onSwitchMenu={() => setActiveGame(null)}
-              />
-            )}
-            {activeGame === 'pearls' && (
-              <ComicPearlsGame
-                soundEnabled={soundEnabled}
-                onFinish={(score) => recordBestScore('pearls', score)}
-                onSwitchMenu={() => setActiveGame(null)}
-              />
-            )}
-            {activeGame === 'alchemist' && (
-              <AlchemistGame
-                soundEnabled={soundEnabled}
-                onFinish={(score) => recordBestScore('alchemist', score)}
-                onSwitchMenu={() => setActiveGame(null)}
-              />
-            )}
-            {activeGame === 'cultisms' && (
-              <CultismGame
-                soundEnabled={soundEnabled}
-                onFinish={(score) => recordBestScore('cultisms', score)}
-                onSwitchMenu={() => setActiveGame(null)}
-              />
-            )}
-          </div>
-        )}
-
-        <ScrollNavControls
-          onBack={onBack}
-          showFloating={true}
-          alwaysShowFloating={true}
-          floatingSusOnly={false}
-          floatingOnly={true}
-        />
+        <ScrollNavControls showFloating={true} />
       </main>
     </div>
   );
@@ -747,7 +640,7 @@ const SurgeonGame: React.FC<{
           <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
             Chirurgul de pleonasme
           </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1">
+          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
             Selectați cuvintele de prisos (care repetă sau contrazic ideea), apoi eliminați-le.
           </p>
         </div>
@@ -864,10 +757,10 @@ const SurgeonGame: React.FC<{
                 </>
               )}
             </div>
-            <p className="text-sm text-[#1C1917] dark:text-[#F5F2EB]">
+            <p className="text-sm text-[#1C1917] dark:text-[#F5F2EB] text-justify">
               <strong>Formă corectă:</strong> {current.healthyResult}
             </p>
-            <p className="text-sm text-[#44403C] dark:text-[#D6CFC4] leading-relaxed">
+            <p className="text-sm text-[#44403C] dark:text-[#D6CFC4] leading-relaxed text-justify">
               {current.funnyDiagnosis}
             </p>
             <div className="pt-2 flex justify-end">
@@ -1027,7 +920,7 @@ const ComicPearlsGame: React.FC<{
           <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
             Detectorul de erori comice
           </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1">
+          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
             Stabiliți dacă enunțul conține o greșeală involuntar comică și alegeți formularea corectă.
           </p>
         </div>
@@ -1142,7 +1035,7 @@ const ComicPearlsGame: React.FC<{
                   key={cIdx}
                   type="button"
                   onClick={() => handlePickFix(cIdx)}
-                  className="w-full text-left px-4 py-3 text-sm bg-[#FBF9F5] dark:bg-[#25211D] hover:bg-[#F2EDE4] dark:hover:bg-[#2F2A24] border border-[#DED7CA] dark:border-[#332D27] rounded-md text-[#1C1917] dark:text-[#F5F2EB] transition-colors min-h-[44px] cursor-pointer"
+                  className="w-full text-justify px-4 py-3 text-sm bg-[#FBF9F5] dark:bg-[#25211D] hover:bg-[#F2EDE4] dark:hover:bg-[#2F2A24] border border-[#DED7CA] dark:border-[#332D27] rounded-md text-[#1C1917] dark:text-[#F5F2EB] transition-colors min-h-[44px] cursor-pointer leading-relaxed"
                 >
                   {ch.text}
                 </button>
@@ -1167,12 +1060,12 @@ const ComicPearlsGame: React.FC<{
                 : 'Răspuns inexact. Consultați explicația de mai jos.'}
             </p>
             {pickedFix !== null && shuffledChoices.find((c) => c.isCorrect) && (
-              <p className="text-sm text-[#14532D] dark:text-[#A7F3D0]">
+              <p className="text-sm text-[#14532D] dark:text-[#A7F3D0] text-justify">
                 <strong>Varianta corectă:</strong>{' '}
                 {shuffledChoices.find((c) => c.isCorrect)?.text}
               </p>
             )}
-            <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed">
+            <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.explanation}
             </p>
             <div className="pt-1 flex justify-end">
@@ -1282,7 +1175,7 @@ const AlchemistGame: React.FC<{
           <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
             Balanța cuvintelor
           </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1">
+          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
             Alegeți forma literară corectă, evitând confuziile paronimice și etimologiile populare.
           </p>
         </div>
@@ -1399,10 +1292,10 @@ const AlchemistGame: React.FC<{
                 : 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B]'
             }`}
           >
-            <p className="text-sm font-semibold">
+            <p className="text-sm font-semibold text-justify">
               {isCorrect ? 'Alegere corectă! +15 puncte' : current.wrongTease}
             </p>
-            <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed">
+            <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.correctNote}
             </p>
             <div className="pt-2 flex justify-end">
@@ -1518,7 +1411,7 @@ const CultismGame: React.FC<{
           <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
             Traducătorul de cultisme
           </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1">
+          <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
             Alegeți formularea firească și clară pentru enunțul încărcat cu cultisme.
           </p>
         </div>
@@ -1567,7 +1460,7 @@ const CultismGame: React.FC<{
                 type="button"
                 disabled={picked !== null}
                 onClick={() => handleChoose(idx)}
-                className={`w-full text-left px-4 py-3.5 rounded-md border text-sm sm:text-base transition-colors cursor-pointer min-h-[48px] ${rowStyle}`}
+                className={`w-full text-justify px-4 py-3.5 rounded-md border text-sm sm:text-base transition-colors cursor-pointer min-h-[48px] leading-relaxed ${rowStyle}`}
               >
                 {opt.text}
               </button>
@@ -1583,12 +1476,12 @@ const CultismGame: React.FC<{
                 : 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B]'
             }`}
           >
-            <p className="text-sm font-semibold">
+            <p className="text-sm font-semibold text-justify">
               {wasCorrect
                 ? 'Exprimare corectă și firească! +15 puncte'
                 : 'Varianta aleasă păstrează o formulare improprie sau pretențioasă.'}
             </p>
-            <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed">
+            <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.explanation}
             </p>
             <div className="pt-2 flex justify-end">

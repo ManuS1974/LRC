@@ -1284,7 +1284,7 @@ export const QUIZ_BANK: QuizQuestion[] = [
     source: 'abateri',
     category: 'Contradicții de sens',
     question:
-      'Alegeți construcția sau construcțiile care ilustrează contradicții interne sau improprietăți de sens:',
+      'Alegeți construcția sau construcțiile care ilustrează contradicții interne sau nepotriviri de sens:',
     options: [
       'Hidroavionul a amerizat în siguranță la ora stabilită.',
       'Are toate șansele să rămână repetent.',
@@ -1294,7 +1294,7 @@ export const QUIZ_BANK: QuizQuestion[] = [
     ],
     correctIndices: [1, 3],
     explanation:
-      '„Are toate șansele să rămână repetent” (șansa are sens pozitiv) și „bicicletă cu trei roți” („bi-” înseamnă două) sunt contradicții interne / improprietăți.',
+      '„Are toate șansele să rămână repetent” (șansa are sens pozitiv) și „bicicletă cu trei roți” („bi-” înseamnă două) sunt contradicții interne / nepotriviri.',
     referenceNote: 'Abateri lingvistice frecvente — Secțiunile 2.3 & 2.9',
   },
   {

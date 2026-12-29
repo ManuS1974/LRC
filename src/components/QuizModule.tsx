@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -8,11 +8,13 @@ import {
 } from 'lucide-react';
 import { QUIZ_BANK, QuizQuestion } from '../data/quizBank';
 import { ScrollNavControls } from './ScrollNavControls';
-import { ThemeSwitch } from './ThemeSwitch';
-import { ProjectionButton } from './ProjectionButton';
+import { AppHeader } from './AppHeader';
+import { AppTitleBanner } from './AppTitleBanner';
+import { MainNavGrid, MainSection } from './MainNavGrid';
 
 interface QuizModuleProps {
   onBack: () => void;
+  onNavigate: (dest: Exclude<MainSection, 'home'>) => void;
   isDark: boolean;
   onSetDark: (dark: boolean) => void;
 }
@@ -131,13 +133,21 @@ function formatPoints(value: number): string {
   return value.toString().replace('.', ',');
 }
 
+function jumpToElement(el: HTMLElement | null) {
+  if (!el) return;
+  const headerOffset = 64;
+  const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+}
+
 export const QuizModule: React.FC<QuizModuleProps> = ({
   onBack,
+  onNavigate,
   isDark,
   onSetDark,
 }) => {
   const recentlyUsedRef = useRef<Set<string>>(new Set());
-  const topRef = useRef<HTMLDivElement | null>(null);
+  const quizContentRef = useRef<HTMLDivElement | null>(null);
 
   const initialGeneration = useMemo(() => {
     const gen = generateQuizSet(recentlyUsedRef.current);
@@ -150,7 +160,11 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [limitNoticeId, setLimitNoticeId] = useState<string | null>(null);
   const [resultFilter, setResultFilter] = useState<'all' | 'mistakes'>('all');
-  const [testNumber, setTestNumber] = useState(1);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => jumpToElement(quizContentRef.current), 30);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const answeredCount = useMemo(
     () => quizItems.filter((item) => (answers[item.id]?.length ?? 0) > 0).length,
@@ -227,14 +241,21 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     setSubmitted(false);
     setLimitNoticeId(null);
     setResultFilter('all');
-    setTestNumber((n) => n + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
   };
 
   const handleSubmit = () => {
     setSubmitted(true);
     setLimitNoticeId(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+  };
+
+  const handleNavClick = (dest: Exclude<MainSection, 'home'>) => {
+    if (dest === 'quiz') {
+      window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+      return;
+    }
+    onNavigate(dest);
   };
 
   const displayedDetails = useMemo(() => {
@@ -246,54 +267,44 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   }, [resultFilter, results]);
 
   return (
-    <div
-      ref={topRef}
-      className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors"
-    >
-      {/* Header Bar */}
-      <header className="sticky top-0 z-20 bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-sm border-b border-[#DED7CA] dark:border-[#332D27]">
-        <div className="max-w-4xl mx-auto px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-          <span className="hidden sm:inline font-serif text-base sm:text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] truncate">
-            Limba română corectă (LRC)
-          </span>
+    <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors">
+      {/* Header without search bar, DOOM3, test number or answered count */}
+      <AppHeader
+        onGoHome={onBack}
+        isDark={isDark}
+        onSetDark={onSetDark}
+        hideSearchAndDoom={true}
+      />
 
-          <div className="flex items-center gap-3 sm:gap-4 text-xs sm:text-sm text-[#57534E] dark:text-[#B8B0A4] tabular-nums">
-            <span>Testul #{testNumber}</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {submitted && results
-                ? `Scor: ${formatPoints(results.totalPoints)} / ${MAX_SCORE} p`
-                : `Răspunși: ${answeredCount} / ${TOTAL_ITEMS}`}
-            </span>
-          </div>
+      <main className="max-w-5xl mx-auto px-4 sm:px-8 pb-8">
+        <AppTitleBanner compact />
 
-          <div className="flex items-center gap-2 shrink-0">
-            <ProjectionButton />
+        <div className="pb-5 mb-5 border-b border-[#DED7CA] dark:border-[#332D27]">
+          <MainNavGrid activeSection="quiz" onNavigate={handleNavClick} />
+        </div>
 
-            <ThemeSwitch isDark={isDark} onSetDark={onSetDark} />
-
+        {/* Quiz Title with "Alt test" button next to it + Rules */}
+        <div
+          ref={quizContentRef}
+          className="scroll-mt-16 pb-6 border-b border-[#DED7CA] dark:border-[#332D27]"
+        >
+          <p className="text-xs tracking-widest uppercase text-[#78716C] dark:text-[#A39A8E] mb-1.5">
+            Evaluare interactivă
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-serif text-[clamp(1.5rem,3.2vw,2.1rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+              Test-grilă de normă literară
+            </h2>
             <button
               type="button"
               onClick={handleRegenerate}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#1D1A17] hover:bg-[#E7DFD1] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[40px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#1D1A17] hover:bg-[#E7DFD1] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Alt test</span>
             </button>
           </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-8 py-10">
-        {/* Quiz Title & Rules */}
-        <div className="pb-6 border-b border-[#DED7CA] dark:border-[#332D27]">
-          <p className="text-xs tracking-widest uppercase text-[#78716C] dark:text-[#A39A8E] mb-2">
-            Evaluare interactivă · Limba română corectă (LRC)
-          </p>
-          <h1 className="font-serif text-[clamp(1.65rem,3.6vw,2.25rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            Test-grilă de normă literară
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4]">
+          <p className="mt-3 text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
             Bifați varianta sau variantele corecte (una sau cel mult două) pentru fiecare
             dintre cei 18 itemi. Fiecare item complet corect valorează 5 puncte (2,5
             puncte parțial dacă indicați o singură variantă corectă dintre două), iar
@@ -322,24 +333,24 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 <button
                   type="button"
                   onClick={handleRegenerate}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[42px] cursor-pointer"
                 >
-                  <RefreshCw className="w-4 h-4" />
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
                   <span>Alt test</span>
                 </button>
               </div>
 
               <div className="pt-5 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm text-[#44403C] dark:text-[#D6CFC4] tabular-nums">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#14532D] dark:text-[#6EE7B7]" />
+                  <CheckCircle2 className="w-4 h-4 text-[#14532D] dark:text-[#6EE7B7]" aria-hidden="true" />
                   <span>Corecte integral (5 p): {results.fullCount}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-[#92400E] dark:text-[#FCD34D]" />
+                  <AlertCircle className="w-4 h-4 text-[#92400E] dark:text-[#FCD34D]" aria-hidden="true" />
                   <span>Punctaj parțial (2,5 p): {results.partialCount}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <XCircle className="w-4 h-4 text-[#991B1B] dark:text-[#FCA5A5]" />
+                  <XCircle className="w-4 h-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
                   <span>Greșite / necompletate (0 p): {results.wrongCount}</span>
                 </div>
               </div>
@@ -347,20 +358,20 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
 
             {/* Solutions Heading & Filter */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DED7CA] dark:border-[#332D27] pb-4">
-              <div>
-                <h2 className="font-serif text-[clamp(1.35rem,2.8vw,1.875rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+              <div className="min-w-0">
+                <h3 className="font-serif text-[clamp(1.35rem,2.8vw,1.875rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
                   Răspunsurile corecte explicate
-                </h2>
-                <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1">
+                </h3>
+                <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
                   Explicații conforme cu norma literară actuală și DOOM 3.
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-[#F2EDE4] dark:bg-[#1D1A17] rounded-md border border-[#DED7CA] dark:border-[#332D27] self-start sm:self-auto">
+              <div className="flex items-center gap-1 p-1 bg-[#F2EDE4] dark:bg-[#1D1A17] rounded-md border border-[#DED7CA] dark:border-[#332D27] self-start sm:self-auto shrink-0">
                 <button
                   type="button"
                   onClick={() => setResultFilter('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     resultFilter === 'all'
                       ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
                       : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
@@ -371,7 +382,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setResultFilter('mistakes')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     resultFilter === 'mistakes'
                       ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
                       : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
@@ -424,12 +435,14 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                           }`}
                         >
                           {status === 'correct' && (
-                            <CheckCircle2 className="w-4 h-4" />
+                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                           )}
                           {status === 'partial' && (
-                            <AlertCircle className="w-4 h-4" />
+                            <AlertCircle className="w-4 h-4" aria-hidden="true" />
                           )}
-                          {status === 'wrong' && <XCircle className="w-4 h-4" />}
+                          {status === 'wrong' && (
+                            <XCircle className="w-4 h-4" aria-hidden="true" />
+                          )}
                           <span>
                             {status === 'correct'
                               ? `Corect · ${formatPoints(points)} p`
@@ -440,9 +453,9 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                         </div>
                       </div>
 
-                      <h3 className="text-[15px] sm:text-base font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB]">
+                      <h4 className="text-[15px] sm:text-base font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB] text-justify">
                         {item.question}
-                      </h3>
+                      </h4>
 
                       <div className="space-y-1.5">
                         {item.options.map((optText, idx) => {
@@ -464,11 +477,13 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                               key={idx}
                               className={`flex items-start justify-between gap-3 px-3.5 py-2.5 text-sm rounded-md border ${rowStyle}`}
                             >
-                              <div className="flex items-baseline gap-2.5 min-w-0">
+                              <div className="flex items-baseline gap-2.5 min-w-0 flex-1">
                                 <span className="font-semibold shrink-0">
                                   {OPTION_LETTERS[idx]})
                                 </span>
-                                <span className="min-w-0 break-words">{optText}</span>
+                                <span className="flex-1 min-w-0 break-words leading-relaxed text-justify">
+                                  {optText}
+                                </span>
                               </div>
                               <span className="text-xs shrink-0 pt-0.5 font-medium">
                                 {isCorrectOpt && isSelectedOpt
@@ -500,7 +515,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                             {userLetters}
                           </span>
                         </div>
-                        <p className="text-[#292524] dark:text-[#E7E2D8] leading-relaxed pt-1">
+                        <p className="text-[#292524] dark:text-[#E7E2D8] leading-relaxed pt-1 text-justify">
                           {item.explanation}
                         </p>
                       </div>
@@ -512,7 +527,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
           </div>
         ) : (
           /* Active Quiz Questions */
-          <div className="mt-8 space-y-6">
+          <div className="mt-6 space-y-6">
             {quizItems.map((item, idx) => {
               const selected = answers[item.id] ?? [];
 
@@ -530,9 +545,9 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                     </span>
                   </div>
 
-                  <h2 className="text-[15px] sm:text-base font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB]">
+                  <h3 className="text-[15px] sm:text-base font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB] text-justify">
                     {item.question}
-                  </h2>
+                  </h3>
 
                   <div
                     className="space-y-2"
@@ -547,7 +562,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                           type="button"
                           onClick={() => handleToggleOption(item.id, optIdx)}
                           aria-pressed={isSelected}
-                          className={`w-full text-left flex items-start gap-3 px-4 py-3 rounded-md border text-sm transition-colors min-h-[44px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
+                          className={`w-full flex items-start gap-3 px-4 py-3 rounded-md border text-sm transition-colors min-h-[44px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
                             isSelected
                               ? 'bg-[#7C1D26]/6 dark:bg-[#9E2A35]/20 border-[#7C1D26] dark:border-[#E06C78] text-[#1C1917] dark:text-[#F5F2EB]'
                               : 'bg-[#FBF9F5] dark:bg-[#25211D] border-[#DED7CA] dark:border-[#332D27] text-[#292524] dark:text-[#E7E2D8] hover:bg-[#F2EDE4]/70 dark:hover:bg-[#2F2A24]'
@@ -566,7 +581,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                           <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78] shrink-0">
                             {OPTION_LETTERS[optIdx]})
                           </span>
-                          <span className="leading-relaxed min-w-0 break-words">
+                          <span className="flex-1 min-w-0 leading-relaxed break-words text-justify">
                             {optText}
                           </span>
                         </button>
@@ -576,7 +591,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
 
                   {limitNoticeId === item.id && (
                     <p
-                      className="text-xs text-[#92400E] dark:text-[#FCD34D]"
+                      className="text-xs text-[#92400E] dark:text-[#FCD34D] text-justify"
                       role="status"
                     >
                       Puteți selecta cel mult 2 variante la un item. Debifați o variantă
@@ -604,7 +619,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
           </div>
         )}
 
-        <ScrollNavControls onBack={onBack} showFloating={true} floatingSusOnly={true} />
+        <ScrollNavControls showFloating={true} />
       </main>
     </div>
   );

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { ThemeSwitch } from './ThemeSwitch';
+import { AppTitleBanner } from './AppTitleBanner';
 
 export const ACCESS_SESSION_KEY = 'lrc-access-digest';
 export const ACCESS_CODE_SHA256 =
@@ -137,22 +138,8 @@ export const AccessGate: React.FC<AccessGateProps> = ({
       </div>
 
       <main className="w-full max-w-md mx-auto px-5 py-8 flex-1 flex flex-col justify-center">
-        <div className="text-center pb-6">
-          <h1 className="font-serif text-[clamp(1.85rem,4.5vw,2.75rem)] font-semibold tracking-tight text-[#1C1917] dark:text-[#F5F2EB] leading-[1.15]">
-            Limba română{' '}
-            <span className="italic font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-              corectă
-            </span>{' '}
-            <span className="font-medium text-[#44403C] dark:text-[#B8B0A4]">(LRC)</span>
-          </h1>
-          <div
-            className="mx-auto mt-4 flex items-center justify-center gap-3"
-            aria-hidden="true"
-          >
-            <span className="h-px w-12 bg-[#C7BEB0] dark:bg-[#3F3831]" />
-            <span className="w-1.5 h-1.5 rotate-45 bg-[#7C1D26] dark:bg-[#E06C78]" />
-            <span className="h-px w-12 bg-[#C7BEB0] dark:bg-[#3F3831]" />
-          </div>
+        <div className="pb-5">
+          <AppTitleBanner compact />
         </div>
 
         <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
