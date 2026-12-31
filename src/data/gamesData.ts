@@ -221,6 +221,136 @@ export const SURGEON_ROUNDS: SurgeonRound[] = [
     categoryLabel: 'Structură corectă (fără abateri)',
     hint: 'Analizați dacă determinările „rece” și „de vară” se contrazic cu adevărat sau descriu o situație firească.',
   },
+  {
+    id: 'surg-18',
+    tokens: ['El', 'a', 'repetat', 'din', 'nou', 'întrebarea'],
+    redundantIndices: [3, 4],
+    healthyResult: 'El a repetat întrebarea',
+    funnyDiagnosis:
+      'Pleonasm în grupul verbal: verbul „a repeta” înseamnă deja „a spune sau a face din nou”, astfel încât locuțiunea adverbială „din nou” este redundantă.',
+    categoryLabel: 'Pleonasm în grupul verbal',
+    hint: 'Eliminați cele 2 cuvinte care dublează sensul de reluare cuprins deja în verb.',
+  },
+  {
+    id: 'surg-19',
+    tokens: ['Vom', 'conveni', 'împreună', 'data', 'excursiei'],
+    redundantIndices: [2],
+    healthyResult: 'Vom conveni data excursiei',
+    funnyDiagnosis:
+      'Pleonasm în grupul verbal: prefixul „con-” din verbul „a conveni” include ideea de acțiune comună, făcând inutil adverbul „împreună”.',
+    categoryLabel: 'Pleonasm în grupul verbal',
+    hint: 'Eliminați 1 adverb al cărui sens este deja exprimat prin prefixul „con-”.',
+  },
+  {
+    id: 'surg-20',
+    tokens: ['Bătrânul', 'are', 'o', 'hemoragie', 'de', 'sânge'],
+    redundantIndices: [4, 5],
+    healthyResult: 'Bătrânul are o hemoragie',
+    funnyDiagnosis:
+      'Pleonasm etimologic: termenul medical „hemoragie” provine din grecescul „haima” (sânge) și desemnează deja o scurgere de sânge.',
+    categoryLabel: 'Pleonasm etimologic',
+    hint: 'Eliminați cele 2 cuvinte care repetă sensul cuprins în elementul „hem-”.',
+  },
+  {
+    id: 'surg-21',
+    tokens: ['A', 'coborât', 'jos', 'la', 'parter'],
+    redundantIndices: [2],
+    healthyResult: 'A coborât la parter',
+    funnyDiagnosis:
+      'Pleonasm în grupul verbal: verbul „a coborî” indică mișcarea de sus în jos, iar adverbul „jos” repetă inutil această direcție.',
+    categoryLabel: 'Pleonasm în grupul verbal',
+    hint: 'Eliminați 1 adverb care repetă direcția deja inclusă în verbul „a coborî”.',
+  },
+  {
+    id: 'surg-22',
+    tokens: ['Avionul', 'a', 'decolat', 'în', 'aer', 'la', 'amiază'],
+    redundantIndices: [3, 4],
+    healthyResult: 'Avionul a decolat la amiază',
+    funnyDiagnosis:
+      'Pleonasm în grupul verbal: „a decola” înseamnă a se desprinde de la sol pentru a se ridica în aer, deci grupul „în aer” este de prisos.',
+    categoryLabel: 'Pleonasm în grupul verbal',
+    hint: 'Eliminați cele 2 cuvinte care indică mediul subînțeles al zborului.',
+  },
+  {
+    id: 'surg-23',
+    tokens: ['Piesa', 'are', 'un', 'protagonist', 'principal'],
+    redundantIndices: [4],
+    healthyResult: 'Piesa are un protagonist',
+    funnyDiagnosis:
+      'Pleonasm lexical: substantivul „protagonist” înseamnă deja „personaj principal”, astfel că adjectivul „principal” este redundant.',
+    categoryLabel: 'Pleonasm lexical',
+    hint: 'Verificați dacă adjectivul final dublează definiția substantivului „protagonist”.',
+  },
+  {
+    id: 'surg-24',
+    tokens: ['I-a', 'oferit', 'un', 'cadou', 'gratuit', 'de', 'ziua', 'lui'],
+    redundantIndices: [4],
+    healthyResult: 'I-a oferit un cadou de ziua lui',
+    funnyDiagnosis:
+      'Pleonasm lexical: prin definiție, un „cadou” este oferit fără plată; adjectivul „gratuit” repetă inutil această trăsătură.',
+    categoryLabel: 'Pleonasm lexical',
+    hint: 'Eliminați 1 adjectiv care repetă un sens deja cuprins în substantivul „cadou”.',
+  },
+  {
+    id: 'surg-25',
+    tokens: ['Au', 'evacuat', 'afară', 'spectatorii', 'din', 'sală'],
+    redundantIndices: [2],
+    healthyResult: 'Au evacuat spectatorii din sală',
+    funnyDiagnosis:
+      'Pleonasm în grupul verbal: verbul „a evacua” înseamnă a scoate persoane sau bunuri dintr-un spațiu; adverbul „afară” este redundant.',
+    categoryLabel: 'Pleonasm în grupul verbal',
+    hint: 'Eliminați 1 adverb care dublează direcția exprimată de verbul „a evacua”.',
+  },
+  {
+    id: 'surg-26',
+    tokens: ['A', 'scris', 'un', 'elogiu', 'jignitor', 'la', 'adresa', 'lui'],
+    redundantIndices: [4],
+    healthyResult: 'A scris un elogiu la adresa lui',
+    funnyDiagnosis:
+      'Contradicție internă (nu pleonasm): substantivul „elogiu” desemnează o laudă sau o cuvântare măgulitoare, fiind incompatibil cu adjectivul „jignitor”.',
+    categoryLabel: 'Contradicție internă',
+    hint: 'Verificați dacă adjectivul se acordă ca sens cu substantivul „elogiu” („laudă”).',
+  },
+  {
+    id: 'surg-27',
+    tokens: ['Am', 'găsit', 'un', 'link', 'de', 'legătură', 'util'],
+    redundantIndices: [4, 5],
+    healthyResult: 'Am găsit un link util',
+    funnyDiagnosis:
+      'Pleonasm bilingv: anglicismul „link” înseamnă chiar „legătură”, astfel încât precizarea „de legătură” dublează inutil sensul.',
+    categoryLabel: 'Pleonasm bilingv',
+    hint: 'Eliminați cele 2 cuvinte românești care traduc exact împrumutul englezesc.',
+  },
+  {
+    id: 'surg-28',
+    tokens: ['Echipa', 'a', 'continuat', 'cercetarea', 'în', 'laborator'],
+    redundantIndices: [],
+    healthyResult: 'Echipa a continuat cercetarea în laborator',
+    funnyDiagnosis:
+      'Structură corectă, fără abateri! Spre deosebire de pleonasmul „a continua mai departe”, acest enunț precizează obiectul și locul cercetării.',
+    categoryLabel: 'Structură corectă (fără abateri)',
+    hint: 'Deosebiți pleonasmul „a continua mai departe” de simpla precizare a locului acțiunii.',
+  },
+  {
+    id: 'surg-29',
+    tokens: ['Profesorul', 'a', 'revenit', 'asupra', 'primului', 'argument'],
+    redundantIndices: [],
+    healthyResult: 'Profesorul a revenit asupra primului argument',
+    funnyDiagnosis:
+      'Structură corectă, fără abateri! Construcția „a reveni asupra” este firească și literară, fără pleonasmul „a reveni din nou”.',
+    categoryLabel: 'Structură corectă (fără abateri)',
+    hint: 'Observați dacă există vreun adverb redundant de tipul „din nou” sau „înapoi”.',
+  },
+  {
+    id: 'surg-30',
+    tokens: ['Medicul', 'a', 'coborât', 'treptele', 'spitalului', 'grăbit'],
+    redundantIndices: [],
+    healthyResult: 'Medicul a coborât treptele spitalului grăbit',
+    funnyDiagnosis:
+      'Structură corectă, fără abateri! Spre deosebire de pleonasmul „a coborî jos”, determinarea „treptele spitalului” indică obiectul concret și este corectă.',
+    categoryLabel: 'Structură corectă (fără abateri)',
+    hint: 'Verificați dacă enunțul conține vreun adverb de direcție inutil sau doar precizări firești.',
+  },
 ];
 
 export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [

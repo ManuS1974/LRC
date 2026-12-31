@@ -7,10 +7,12 @@ import {
   CheckCircle2,
   Gamepad2,
   Lightbulb,
+  Play,
   RefreshCw,
   Scale,
   Scissors,
   Sparkles,
+  Square,
   Trophy,
   X,
   XCircle,
@@ -184,7 +186,7 @@ function buildAbandonFeedbackReport(
     const mapped = s.roundIds
       .map((id) => SURGEON_ROUNDS.find((r) => r.id === id))
       .filter((r): r is SurgeonRound => Boolean(r));
-    const list = mapped.length === 6 ? mapped : SURGEON_ROUNDS.slice(0, 6);
+    const list = mapped.length > 0 ? mapped : SURGEON_ROUNDS;
     list.forEach((r, idx) => {
       const rs = s.roundStates?.[idx];
       let status: AbandonRoundExplanation['status'] = 'unanswered';
@@ -350,10 +352,10 @@ export const GAMES_CATALOG: GameMeta[] = [
     description:
       'Analizați fiecare expresie cu ochi de chirurg: tăiați cuvintele de prisos ori incompatibile sau confirmați cu „Totul OK” dacă enunțul este corect.',
     instructions:
-      'Faceți clic pe cuvintele care trebuie eliminate și apăsați „Elimină”, ori apăsați „Totul OK” dacă expresia este corectă. Puteți cere un indiciu înainte de verificare și puteți reveni cu săgeata la stânga la cazurile rezolvate.',
+      'Dacă este cazul, tăiați orice cuvânt de prisos și apăsați „Elimină”, ori apăsați „Totul OK” dacă expresia este corectă. Puteți cere un indiciu înainte de verificare și navigați între enunțuri cu săgețile laterale.',
     scoringSummary:
       '15 p integral (decizie exactă) · 7 p parțial (selecție parțial corectă ori cu cel mult un cuvânt în plus) · Indiciu: -5 p.',
-    roundsPerSession: 6,
+    roundsPerSession: 30,
     pointsPerRound: 15,
   },
   {
@@ -485,6 +487,10 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
   const [abandonFeedback, setAbandonFeedback] = useState<AbandonFeedbackReport | null>(
     null
   );
+  const [abandonSnapshot, setAbandonSnapshot] = useState<{
+    gameId: GameId;
+    session: AnySavedSession;
+  } | null>(null);
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
   const [bestScores, setBestScores] = useState<Record<string, number>>(() =>
     readStorageJson<Record<string, number>>(STORAGE_RECORDS_KEY, {})
@@ -524,6 +530,7 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
   const handleClickGameBox = (gameId: GameId) => {
     refreshSavedSessions();
     setAbandonFeedback(null);
+    setAbandonSnapshot(null);
     if (activeGame === gameId) {
       setPreviewGameId(gameId);
       window.setTimeout(() => jumpToElement(previewRef.current), 20);
@@ -538,6 +545,7 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
 
   const handleStartOrRestart = (gameId: GameId) => {
     setAbandonFeedback(null);
+    setAbandonSnapshot(null);
     if (activeGame === gameId) {
       // Restart current game fresh
       persistSavedSession(gameId, null);
@@ -628,12 +636,41 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
     setShowExitWarning(false);
     onChangeActiveGame(null);
 
-    if (report) {
+    if (report && targetGameId && targetSession) {
+      setAbandonSnapshot({ gameId: targetGameId, session: targetSession });
       setAbandonFeedback(report);
       window.setTimeout(() => jumpToElement(activeAreaRef.current), 30);
     } else {
       onExitToLessons();
     }
+  };
+
+  const handleResumeAfterAbandon = () => {
+    if (!abandonSnapshot) return;
+    persistSavedSession(abandonSnapshot.gameId, abandonSnapshot.session);
+    refreshSavedSessions();
+    const gId = abandonSnapshot.gameId;
+    setAbandonFeedback(null);
+    setAbandonSnapshot(null);
+    setPreviewGameId(gId);
+    onChangeActiveGame(gId);
+    window.setTimeout(() => jumpToElement(activeAreaRef.current), 30);
+  };
+
+  const handleRegenerateAfterAbandon = () => {
+    if (!abandonFeedback) return;
+    const gId = abandonFeedback.gameId;
+    persistSavedSession(gId, null);
+    refreshSavedSessions();
+    setAbandonFeedback(null);
+    setAbandonSnapshot(null);
+    setPreviewGameId(gId);
+    setRestartTokens((prev) => ({
+      ...prev,
+      [gId]: (prev[gId] ?? 0) + 1,
+    }));
+    onChangeActiveGame(gId);
+    window.setTimeout(() => jumpToElement(activeAreaRef.current), 30);
   };
 
   const displayedGameId = activeGame ?? previewGameId;
@@ -828,16 +865,37 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
                       {abandonFeedback.score} / {abandonFeedback.maxScore} puncte
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAbandonFeedback(null);
-                      onExitToLessons();
-                    }}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap self-start sm:self-auto"
-                  >
-                    <span>Continuă spre lecții</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    {abandonSnapshot && !abandonSnapshot.session.done && (
+                      <button
+                        type="button"
+                        onClick={handleResumeAfterAbandon}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 font-semibold text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap"
+                      >
+                        <Play className="w-4 h-4" aria-hidden="true" />
+                        <span>Continuă</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleRegenerateAfterAbandon}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                      <span>Regenerează</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAbandonFeedback(null);
+                        setAbandonSnapshot(null);
+                        onExitToLessons();
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap"
+                    >
+                      <span>Continuă spre lecții</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[#44403C] dark:text-[#D6CFC4] tabular-nums">
@@ -1042,6 +1100,200 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
   );
 };
 
+/* ---------- SHARED FLOATING SIDE ARROWS (reading area) ---------- */
+const GameFloatingSideArrows: React.FC<{
+  canPrev: boolean;
+  canNext: boolean;
+  highlightNext?: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+}> = ({ canPrev, canNext, highlightNext = false, onPrev, onNext }) => (
+  <>
+    {canPrev && (
+      <button
+        type="button"
+        onClick={onPrev}
+        aria-label="Enunțul anterior"
+        title="Enunțul anterior"
+        className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full flex items-center justify-center bg-white/95 dark:bg-[#1D1A17]/95 text-[#7C1D26] dark:text-[#F09BA3] border border-[#D6CEBE] dark:border-[#332D27] shadow-sm hover:bg-[#F2EDE4] dark:hover:bg-[#2F2A24] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
+      >
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+      </button>
+    )}
+    {canNext && (
+      <button
+        type="button"
+        onClick={onNext}
+        aria-label="Enunțul următor"
+        title="Enunțul următor"
+        className={`absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full flex items-center justify-center border shadow-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
+          highlightNext
+            ? 'bg-[#7C1D26] dark:bg-[#9E2A35] text-white border-[#64151D] dark:border-[#B23B46] hover:bg-[#64151D] dark:hover:bg-[#85222C]'
+            : 'bg-white/95 dark:bg-[#1D1A17]/95 text-[#7C1D26] dark:text-[#F09BA3] border-[#D6CEBE] dark:border-[#332D27] hover:bg-[#F2EDE4] dark:hover:bg-[#2F2A24]'
+        }`}
+      >
+        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+      </button>
+    )}
+  </>
+);
+
+/* ---------- SHARED BOTTOM ICON-ONLY STOP & REGENERATE BOX ---------- */
+const GameBottomControls: React.FC<{
+  onStop: () => void;
+  onRegenerate: () => void;
+}> = ({ onStop, onRegenerate }) => (
+  <div
+    className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-4 py-2 rounded-lg bg-[#FBF9F5]/95 dark:bg-[#1D1A17]/95 border border-[#DED7CA] dark:border-[#332D27] shadow-lg"
+    role="group"
+    aria-label="Control joc"
+  >
+    <button
+      type="button"
+      onClick={onStop}
+      aria-label="Oprește și vezi bilanțul"
+      title="Oprește și vezi bilanțul"
+      className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
+    >
+      <Square className="w-4 h-4 fill-current" aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      onClick={onRegenerate}
+      aria-label="Regenerează de la capăt"
+      title="Regenerează de la capăt"
+      className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] text-[#7C1D26] dark:text-[#F09BA3] border border-[#D6CEBE] dark:border-[#332D27] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
+    >
+      <RefreshCw className="w-4 h-4" aria-hidden="true" />
+    </button>
+  </div>
+);
+
+/* ---------- SHARED PAUSED / PARTIAL SUMMARY CARD ---------- */
+const GamePausedCard: React.FC<{
+  report: AbandonFeedbackReport;
+  onContinue: () => void;
+  onRegenerate: () => void;
+}> = ({ report, onContinue, onRegenerate }) => {
+  const answeredRounds = report.rounds.filter((r) => r.status !== 'unanswered');
+  return (
+    <div className="space-y-6 pb-8">
+      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-[#EBE5DA] dark:border-[#2C2722]">
+          <div>
+            <p className="uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
+              Bilanț parțial · {report.gameTitle}
+            </p>
+            <p className="font-serif font-semibold text-[#7C1D26] dark:text-[#E06C78] mt-1 tabular-nums">
+              {report.score} / {report.maxScore} puncte
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={onRegenerate}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap"
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              <span>Regenerează</span>
+            </button>
+            <button
+              type="button"
+              onClick={onContinue}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap"
+            >
+              <Play className="w-4 h-4" aria-hidden="true" />
+              <span>Continuă</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[#44403C] dark:text-[#D6CFC4] tabular-nums">
+          <span>
+            Corecte integral:{' '}
+            <strong className="text-[#14532D] dark:text-[#6EE7B7]">
+              {report.correctCount}
+            </strong>
+          </span>
+          <span>
+            Parțiale:{' '}
+            <strong className="text-[#92400E] dark:text-[#FCD34D]">
+              {report.partialCount}
+            </strong>
+          </span>
+          <span>
+            Greșite:{' '}
+            <strong className="text-[#991B1B] dark:text-[#FCA5A5]">
+              {report.wrongCount}
+            </strong>
+          </span>
+          <span>
+            Neparcurse:{' '}
+            <strong className="text-[#57534E] dark:text-[#B8B0A4]">
+              {report.unansweredCount}
+            </strong>
+          </span>
+          <span>
+            Indicii folosite:{' '}
+            <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
+              {report.hintsUsed}
+            </strong>
+          </span>
+        </div>
+      </section>
+
+      <div className="space-y-4">
+        <h3 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] border-b border-[#DED7CA] dark:border-[#332D27] pb-2">
+          Explicații (runde parcurse: {answeredRounds.length} / {report.rounds.length})
+        </h3>
+        {answeredRounds.length === 0 ? (
+          <div className="p-6 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-[#57534E] dark:text-[#B8B0A4]">
+            Nu ați parcurs încă nicio rundă. Apăsați „Continuă” pentru a juca sau
+            „Regenerează” pentru un set nou.
+          </div>
+        ) : (
+          answeredRounds.map((r) => (
+            <article
+              key={r.id}
+              className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-5 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
+                  Runda {r.index}
+                </span>
+                <span
+                  className={`font-semibold tabular-nums ${
+                    r.status === 'full'
+                      ? 'text-[#14532D] dark:text-[#6EE7B7]'
+                      : r.status === 'partial'
+                      ? 'text-[#92400E] dark:text-[#FCD34D]'
+                      : 'text-[#991B1B] dark:text-[#FCA5A5]'
+                  }`}
+                >
+                  {r.status === 'full'
+                    ? `Corect · +${r.points} p`
+                    : r.status === 'partial'
+                    ? `Parțial · +${r.points} p`
+                    : 'Greșit · 0 p'}
+                </span>
+              </div>
+              <p className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] text-justify">
+                {r.prompt}
+              </p>
+              <p className="text-[#14532D] dark:text-[#A7F3D0] text-justify">
+                <strong>Formă corectă:</strong> {r.correctAnswer}
+              </p>
+              <p className="text-[#44403C] dark:text-[#D6CFC4] leading-relaxed text-justify">
+                {r.explanation}
+              </p>
+            </article>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
 /* ---------- SHARED END SCREEN ---------- */
 const GameSummaryCard: React.FC<{
   title: string;
@@ -1149,16 +1401,7 @@ const EMPTY_SURGEON_ROUND: SurgeonRoundState = {
 };
 
 function createSurgeonSession(): SavedSurgeonSession {
-  const withErrors = SURGEON_ROUNDS.filter((r) => r.redundantIndices.length > 0);
-  const errorFree = SURGEON_ROUNDS.filter((r) => r.redundantIndices.length === 0);
-  const cleanCount = errorFree.length >= 2 && Math.random() < 0.5 ? 2 : 1;
-  const picked = shufflePick(
-    [
-      ...shufflePick(withErrors, 6 - cleanCount),
-      ...shufflePick(errorFree, cleanCount),
-    ],
-    6
-  );
+  const picked = shufflePick(SURGEON_ROUNDS, SURGEON_ROUNDS.length);
 
   return {
     roundIds: picked.map((r) => r.id),
@@ -1182,9 +1425,16 @@ const SurgeonGame: React.FC<{
   onSwitchMenu: () => void;
 }> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
   const meta = GAMES_CATALOG[0];
+  const [paused, setPaused] = useState(false);
   const [session, setSession] = useState<SavedSurgeonSession>(() => {
     const saved = loadSavedSession<SavedSurgeonSession>('surgeon');
-    if (saved && saved.roundIds?.length === 6 && saved.roundStates) return saved;
+    if (
+      saved &&
+      saved.roundIds?.length === SURGEON_ROUNDS.length &&
+      saved.roundStates
+    ) {
+      return saved;
+    }
     return createSurgeonSession();
   });
 
@@ -1196,7 +1446,7 @@ const SurgeonGame: React.FC<{
     const mapped = session.roundIds
       .map((id) => SURGEON_ROUNDS.find((r) => r.id === id))
       .filter((r): r is SurgeonRound => Boolean(r));
-    return mapped.length === 6 ? mapped : SURGEON_ROUNDS.slice(0, 6);
+    return mapped.length === SURGEON_ROUNDS.length ? mapped : SURGEON_ROUNDS;
   }, [session.roundIds]);
 
   const current = rounds[session.index] ?? rounds[0];
@@ -1335,8 +1585,19 @@ const SurgeonGame: React.FC<{
   };
 
   const handleReplay = () => {
+    setPaused(false);
     setSession(createSurgeonSession());
   };
+
+  if (paused) {
+    return (
+      <GamePausedCard
+        report={buildAbandonFeedbackReport('surgeon', session)}
+        onContinue={() => setPaused(false)}
+        onRegenerate={handleReplay}
+      />
+    );
+  }
 
   if (session.done) {
     return (
@@ -1360,7 +1621,7 @@ const SurgeonGame: React.FC<{
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-20">
       <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
         <span>
           Cazul {session.index + 1} / {rounds.length}
@@ -1411,12 +1672,19 @@ const SurgeonGame: React.FC<{
           </div>
         )}
 
-        {/* Clickable word tokens */}
+        {/* Clickable word tokens with floating left/right side arrows */}
         <div
-          className="p-6 bg-[#FBF9F5] dark:bg-[#25211D] border border-dashed border-[#C7BEB0] dark:border-[#3F3831] rounded-lg flex flex-wrap items-center justify-center gap-3"
+          className="relative py-6 px-12 sm:px-14 bg-[#FBF9F5] dark:bg-[#25211D] border border-dashed border-[#C7BEB0] dark:border-[#3F3831] rounded-lg flex flex-wrap items-center justify-center gap-3"
           role="group"
           aria-label="Cuvintele enunțului"
         >
+          <GameFloatingSideArrows
+            canPrev={session.index > 0}
+            canNext={rs.checked}
+            highlightNext={rs.checked}
+            onPrev={handlePrev}
+            onNext={handleNext}
+          />
           {current.tokens.map((word, idx) => {
             const isSnipped = rs.snipped.includes(idx);
             const isTarget = current.redundantIndices.includes(idx);
@@ -1454,21 +1722,9 @@ const SurgeonGame: React.FC<{
 
         {!rs.checked ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              {session.index > 0 && (
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Enunțul anterior</span>
-                </button>
-              )}
-              <span className="text-xs text-[#78716C] dark:text-[#A39A8E]">
-                Tăiați cuvintele de eliminat și apăsați „Elimină” ori apăsați „Totul OK”.
-              </span>
-            </div>
+            <span className="font-medium text-[#57534E] dark:text-[#B8B0A4] text-justify">
+              Dacă este cazul, tăiați orice cuvânt de prisos
+            </span>
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
@@ -1543,31 +1799,26 @@ const SurgeonGame: React.FC<{
             <p className="text-sm text-[#44403C] dark:text-[#D6CFC4] leading-relaxed text-justify">
               {current.funnyDiagnosis}
             </p>
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                {session.index > 0 && (
-                  <button
-                    type="button"
-                    onClick={handlePrev}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Enunțul anterior</span>
-                  </button>
-                )}
+            {session.index + 1 >= rounds.length && (
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+                >
+                  <span>Vezi rezultatul</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
-              >
-                <span>{session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Cazul următor'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            )}
           </div>
         )}
       </section>
+
+      <GameBottomControls
+        onStop={() => setPaused(true)}
+        onRegenerate={handleReplay}
+      />
     </div>
   );
 };
@@ -1605,6 +1856,7 @@ const ComicPearlsGame: React.FC<{
   onSwitchMenu: () => void;
 }> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
   const meta = GAMES_CATALOG[1];
+  const [paused, setPaused] = useState(false);
   const [session, setSession] = useState<SavedPearlsSession>(() => {
     const saved = loadSavedSession<SavedPearlsSession>('pearls');
     if (saved && saved.roundIds?.length === 7 && saved.roundStates) return saved;
@@ -1775,8 +2027,19 @@ const ComicPearlsGame: React.FC<{
   };
 
   const handleReplay = () => {
+    setPaused(false);
     setSession(createPearlsSession());
   };
+
+  if (paused) {
+    return (
+      <GamePausedCard
+        report={buildAbandonFeedbackReport('pearls', session)}
+        onContinue={() => setPaused(false)}
+        onRegenerate={handleReplay}
+      />
+    );
+  }
 
   if (session.done) {
     return (
@@ -1803,7 +2066,7 @@ const ComicPearlsGame: React.FC<{
     rs.phase === 'detect' ? 0 : current.isComicPearl ? 48 : -48;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-20">
       <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
         <span>
           Enunțul {session.index + 1} / {rounds.length}
@@ -1912,8 +2175,15 @@ const ComicPearlsGame: React.FC<{
           </svg>
         </div>
 
-        {/* Analyzed Headline */}
-        <blockquote className="p-6 bg-[#FBF9F5] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-center">
+        {/* Analyzed Headline with floating left/right side arrows */}
+        <blockquote className="relative py-6 px-12 sm:px-14 bg-[#FBF9F5] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-center">
+          <GameFloatingSideArrows
+            canPrev={session.index > 0}
+            canNext={rs.phase === 'result'}
+            highlightNext={rs.phase === 'result'}
+            onPrev={handlePrev}
+            onNext={handleNext}
+          />
           <p className="text-xs uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E] mb-2">
             Enunț analizat
           </p>
@@ -1940,18 +2210,6 @@ const ComicPearlsGame: React.FC<{
                 Exprimare firească (Totul OK)
               </button>
             </div>
-            {session.index > 0 && (
-              <div>
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Enunțul anterior</span>
-                </button>
-              </div>
-            )}
           </div>
         )}
 
@@ -1973,18 +2231,6 @@ const ComicPearlsGame: React.FC<{
                 </button>
               ))}
             </div>
-            {session.index > 0 && (
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Enunțul anterior</span>
-                </button>
-              </div>
-            )}
           </div>
         )}
 
@@ -2018,33 +2264,26 @@ const ComicPearlsGame: React.FC<{
             <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.explanation}
             </p>
-            <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                {session.index > 0 && (
-                  <button
-                    type="button"
-                    onClick={handlePrev}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Enunțul anterior</span>
-                  </button>
-                )}
+            {session.index + 1 >= rounds.length && (
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+                >
+                  <span>Vezi rezultatul</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
-              >
-                <span>
-                  {session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Enunțul următor'}
-                </span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            )}
           </div>
         )}
       </section>
+
+      <GameBottomControls
+        onStop={() => setPaused(true)}
+        onRegenerate={handleReplay}
+      />
     </div>
   );
 };
@@ -2079,6 +2318,7 @@ const AlchemistGame: React.FC<{
   onSwitchMenu: () => void;
 }> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
   const meta = GAMES_CATALOG[2];
+  const [paused, setPaused] = useState(false);
   const [session, setSession] = useState<SavedAlchemistSession>(() => {
     const saved = loadSavedSession<SavedAlchemistSession>('alchemist');
     if (saved && saved.roundIds?.length === 7 && saved.roundStates) return saved;
@@ -2176,8 +2416,19 @@ const AlchemistGame: React.FC<{
   };
 
   const handleReplay = () => {
+    setPaused(false);
     setSession(createAlchemistSession());
   };
+
+  if (paused) {
+    return (
+      <GamePausedCard
+        report={buildAbandonFeedbackReport('alchemist', session)}
+        onContinue={() => setPaused(false)}
+        onRegenerate={handleReplay}
+      />
+    );
+  }
 
   if (session.done) {
     return (
@@ -2203,7 +2454,7 @@ const AlchemistGame: React.FC<{
   const tiltDeg = rs.picked === null ? 0 : rs.picked === 0 ? -9 : 9;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-20">
       <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
         <span>
           Runda {session.index + 1} / {rounds.length}
@@ -2288,13 +2539,22 @@ const AlchemistGame: React.FC<{
           </svg>
         </div>
 
-        <p className="font-serif text-xl sm:text-2xl text-center text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed">
-          {current.sentenceBefore}
-          <span className="inline-block min-w-[110px] border-b-2 border-[#7C1D26] dark:border-[#E06C78] px-2 text-[#7C1D26] dark:text-[#E06C78] font-semibold">
-            {rs.picked !== null ? current.options[rs.picked] : '...'}
-          </span>
-          {current.sentenceAfter}
-        </p>
+        <div className="relative py-4 px-12 sm:px-14 bg-[#FBF9F5] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg">
+          <GameFloatingSideArrows
+            canPrev={session.index > 0}
+            canNext={rs.picked !== null}
+            highlightNext={rs.picked !== null}
+            onPrev={handlePrev}
+            onNext={handleNext}
+          />
+          <p className="font-serif text-xl sm:text-2xl text-center text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed">
+            {current.sentenceBefore}
+            <span className="inline-block min-w-[110px] border-b-2 border-[#7C1D26] dark:border-[#E06C78] px-2 text-[#7C1D26] dark:text-[#E06C78] font-semibold">
+              {rs.picked !== null ? current.options[rs.picked] : '...'}
+            </span>
+            {current.sentenceAfter}
+          </p>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {current.options.map((opt, optIdx) => {
@@ -2330,19 +2590,6 @@ const AlchemistGame: React.FC<{
           })}
         </div>
 
-        {rs.picked === null && session.index > 0 && (
-          <div>
-            <button
-              type="button"
-              onClick={handlePrev}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Enunțul anterior</span>
-            </button>
-          </div>
-        )}
-
         {rs.picked !== null && (
           <div
             className={`p-5 rounded-md border space-y-2 ${
@@ -2363,33 +2610,26 @@ const AlchemistGame: React.FC<{
             <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.correctNote}
             </p>
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                {session.index > 0 && (
-                  <button
-                    type="button"
-                    onClick={handlePrev}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Enunțul anterior</span>
-                  </button>
-                )}
+            {session.index + 1 >= rounds.length && (
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+                >
+                  <span>Vezi rezultatul</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
-              >
-                <span>
-                  {session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Cuvântul următor'}
-                </span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            )}
           </div>
         )}
       </section>
+
+      <GameBottomControls
+        onStop={() => setPaused(true)}
+        onRegenerate={handleReplay}
+      />
     </div>
   );
 };
@@ -2428,6 +2668,7 @@ const CultismGame: React.FC<{
   onSwitchMenu: () => void;
 }> = ({ soundEnabled, lastPerformance, bestScore, onFinish, onSwitchMenu }) => {
   const meta = GAMES_CATALOG[3];
+  const [paused, setPaused] = useState(false);
   const [session, setSession] = useState<SavedCultismSession>(() => {
     const saved = loadSavedSession<SavedCultismSession>('cultisms');
     if (saved && saved.roundIds?.length === 6 && saved.roundStates) return saved;
@@ -2579,8 +2820,19 @@ const CultismGame: React.FC<{
   };
 
   const handleReplay = () => {
+    setPaused(false);
     setSession(createCultismSession());
   };
+
+  if (paused) {
+    return (
+      <GamePausedCard
+        report={buildAbandonFeedbackReport('cultisms', session)}
+        onContinue={() => setPaused(false)}
+        onRegenerate={handleReplay}
+      />
+    );
+  }
 
   if (session.done) {
     return (
@@ -2604,7 +2856,7 @@ const CultismGame: React.FC<{
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-20">
       <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
         <span>
           Replica {session.index + 1} / {rounds.length}
@@ -2642,7 +2894,14 @@ const CultismGame: React.FC<{
           </div>
         )}
 
-        <div className="p-5 bg-[#F2EDE4] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg space-y-2">
+        <div className="relative py-5 px-12 sm:px-14 bg-[#F2EDE4] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg space-y-2">
+          <GameFloatingSideArrows
+            canPrev={session.index > 0}
+            canNext={rs.roundOutcome !== null}
+            highlightNext={rs.roundOutcome !== null}
+            onPrev={handlePrev}
+            onNext={handleNext}
+          />
           <div className="flex items-center gap-2 text-xs text-[#7C1D26] dark:text-[#E06C78] font-semibold">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Exprimare pretențioasă ({current.highlightedSnobbery})</span>
@@ -2695,19 +2954,6 @@ const CultismGame: React.FC<{
           })}
         </div>
 
-        {rs.roundOutcome === null && session.index > 0 && (
-          <div>
-            <button
-              type="button"
-              onClick={handlePrev}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[40px] cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Enunțul anterior</span>
-            </button>
-          </div>
-        )}
-
         {rs.roundOutcome !== null && (
           <div
             className={`p-5 rounded-md border space-y-2 ${
@@ -2732,33 +2978,26 @@ const CultismGame: React.FC<{
             <p className="text-sm text-[#292524] dark:text-[#E7E2D8] leading-relaxed text-justify">
               {current.explanation}
             </p>
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                {session.index > 0 && (
-                  <button
-                    type="button"
-                    onClick={handlePrev}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-[#7C1D26] dark:text-[#F09BA3] bg-white/80 dark:bg-[#1D1A17] hover:bg-white dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Enunțul anterior</span>
-                  </button>
-                )}
+            {session.index + 1 >= rounds.length && (
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+                >
+                  <span>Vezi rezultatul</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
-              >
-                <span>
-                  {session.index + 1 >= rounds.length ? 'Vezi rezultatul' : 'Replica următoare'}
-                </span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            )}
           </div>
         )}
       </section>
+
+      <GameBottomControls
+        onStop={() => setPaused(true)}
+        onRegenerate={handleReplay}
+      />
     </div>
   );
 };
