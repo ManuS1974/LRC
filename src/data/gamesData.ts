@@ -504,6 +504,100 @@ export const COMIC_PEARL_ROUNDS: ComicPearlRound[] = [
       'O insultă nu constituie o „ocazie” favorabilă; în exprimarea îngrijită se folosește o formulare neutră.',
     hint: 'Gândiți-vă dacă o insultă poate fi prezentată drept o „ocazie” ratată sau neratată.',
   },
+  {
+    id: 'perl-13',
+    headline: 'Echipa noastră a suferit un succes răsunător în finală.',
+    isComicPearl: true,
+    choices: [
+      'Echipa noastră a obținut un succes răsunător în finală.',
+      'Echipa noastră a îndurat o victorie dureroasă în finală.',
+      'Echipa noastră a suportat triumful din finală.',
+    ],
+    correctChoiceIdx: 0,
+    explanation:
+      'Verbul „a suferi” exprimă o pierdere, o durere sau o neplăcere, fiind incompatibil cu substantivul pozitiv „succes”.',
+    hint: 'Verificați dacă verbul folosit se potrivește unei înfrângeri sau unei reușite.',
+  },
+  {
+    id: 'perl-14',
+    headline: 'Elevul a dat dovadă de o neglijență exemplară la test.',
+    isComicPearl: true,
+    choices: [
+      'Elevul a dat dovadă de o neglijență regretabilă la test.',
+      'Elevul a arătat o nepăsare model la test.',
+      'Elevul a oferit un exemplu demn de urmat prin neglijență.',
+    ],
+    correctChoiceIdx: 0,
+    explanation:
+      'Adjectivul „exemplar” înseamnă „demn de luat drept model”; alăturarea lui cu „neglijență” produce un efect involuntar comic.',
+    hint: 'Observați contrastul dintre sensul pozitiv al adjectivului „exemplară” și lipsa de grijă descrisă.',
+  },
+  {
+    id: 'perl-15',
+    headline: 'Medicul i-a prescris un tratament eficient împotriva răcelii.',
+    isComicPearl: false,
+    explanation:
+      'Exprimare corectă și firească: termenul „a prescrie” și adjectivul „eficient” se combină adecvat în context medical.',
+    hint: 'Verificați dacă există vreo contradicție între verb, substantiv și adjectiv.',
+  },
+  {
+    id: 'perl-16',
+    headline: 'Din cauza pregătirii temeinice, a luat premiul întâi.',
+    isComicPearl: true,
+    choices: [
+      'Datorită pregătirii temeinice, a luat premiul întâi.',
+      'Din pricina studiului serios, a suferit premiul întâi.',
+      'Ca efect nefericit al muncii, a câștigat concursul.',
+    ],
+    correctChoiceIdx: 0,
+    explanation:
+      'Locuțiunea „din cauza” introduce o consecință neplăcută; pentru un rezultat pozitiv se folosește „datorită”.',
+    hint: 'Deosebiți între „datorită” (urmări pozitive) și „din cauza” (urmări negative).',
+  },
+  {
+    id: 'perl-17',
+    headline: 'Furtuna le-a oferit locatarilor o inundație în subsol.',
+    isComicPearl: true,
+    choices: [
+      'Furtuna a produs o inundație în subsolul locatarilor.',
+      'Furtuna i-a cinstit pe locatari cu o inundație.',
+      'Furtuna a dăruit generos o inundație locatarilor.',
+    ],
+    correctChoiceIdx: 0,
+    explanation:
+      'Verbul „a oferi” presupune ceva dorit sau avantajos, nu o pagubă precum o inundație.',
+    hint: 'Analizați dacă o pagubă naturală poate fi introdusă prin verbul „a oferi”.',
+  },
+  {
+    id: 'perl-18',
+    headline: 'Bilanțul pozitiv al campaniei i-a bucurat pe toți voluntarii.',
+    isComicPearl: false,
+    explanation:
+      'Exprimare corectă: toți termenii sunt folosiți cu sensul și orientarea potrivite.',
+    hint: 'Urmăriți acordul de sens dintre „pozitiv” și „i-a bucurat”.',
+  },
+  {
+    id: 'perl-19',
+    headline: 'Actorul se bucură de o reputație proastă printre critici.',
+    isComicPearl: true,
+    choices: [
+      'Actorul are o reputație proastă printre critici.',
+      'Actorul savurează din plin un renume defavorabil.',
+      'Actorul profită cu bucurie de o imagine negativă.',
+    ],
+    correctChoiceIdx: 0,
+    explanation:
+      'Expresia „a se bucura de” se asociază cu însușiri sau rezultate favorabile, nu cu o reputație proastă.',
+    hint: 'Verificați dacă cineva poate „să se bucure de” o calitate defavorabilă.',
+  },
+  {
+    id: 'perl-20',
+    headline: 'Conducerea a luat măsuri ferme pentru îmbunătățirea condițiilor.',
+    isComicPearl: false,
+    explanation:
+      'Exprimare firească și corectă, fără niciun efect involuntar comic.',
+    hint: 'Analizați dacă toate cuvintele se îmbină firesc în registrul literar.',
+  },
 ];
 
 export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
@@ -631,6 +725,136 @@ export const ALCHEMIST_ROUNDS: AlchemistRound[] = [
     correctNote: 'Forma literară este „jurisconsult” (fără „t” la mijloc).',
     hint: 'Provine din latinescul „juris consultus” — fără litera „t” la îmbinarea celor două părți.',
     visualPair: 'lawyer',
+  },
+  {
+    id: 'alc-11',
+    sentenceBefore: 'Ceremonia de ',
+    sentenceAfter: ' a noului director a avut loc în sala festivă.',
+    options: ['investiție', 'învestitură'],
+    correctIndex: 1,
+    wrongTease:
+      '„Investiție” se referă la plasarea banilor, nu la numirea oficială într-o funcție.',
+    correctNote:
+      '„Învestitură” = actul oficial de numire într-o demnitate; „investiție” = plasare de capital.',
+    hint: 'Cuvântul corect începe cu „în-” și derivă din verbul „a învesti” (a acorda o funcție).',
+    visualPair: 'court',
+  },
+  {
+    id: 'alc-12',
+    sentenceBefore: 'Comisia a propus un nou ',
+    sentenceAfter: ' la proiectul de lege.',
+    options: ['amendă', 'amendament'],
+    correctIndex: 1,
+    wrongTease:
+      '„Amendă” este o sancțiune bănească, nu o propunere de modificare a unui text legislativ.',
+    correctNote:
+      '„Amendament” = modificare adusă unui proiect de lege; „amendă” = sancțiune în bani.',
+    hint: 'Forma mai lungă, cu sufixul „-ment”, denumește schimbarea unui articol de lege.',
+    visualPair: 'lawyer',
+  },
+  {
+    id: 'alc-13',
+    sentenceBefore: 'Traducerea ',
+    sentenceAfter: ' redă fiecare cuvânt exact ca în original.',
+    options: ['literală', 'literară'],
+    correctIndex: 0,
+    wrongTease:
+      '„Literară” înseamnă „privitoare la literatură”, nu „cuvânt cu cuvânt”.',
+    correctNote:
+      '„Literal” = cuvânt cu cuvânt; „literar” = care aparține literaturii.',
+    hint: 'Gândiți-vă la cuvântul „literă”: traducere făcută literă cu literă.',
+    visualPair: 'atom-brain',
+  },
+  {
+    id: 'alc-14',
+    sentenceBefore: 'Pericolul unei furtuni puternice era ',
+    sentenceAfter: '.',
+    options: ['eminent', 'iminent'],
+    correctIndex: 1,
+    wrongTease:
+      '„Eminent” înseamnă „remarcabil, strălucit”, nu „care stă să se producă”.',
+    correctNote:
+      '„Iminent” = gata să se întâmple; „eminent” = cu calități deosebite.',
+    hint: 'Termenul care exprimă un eveniment foarte apropiat în timp începe cu „i-”.',
+    visualPair: 'atom-brain',
+  },
+  {
+    id: 'alc-15',
+    sentenceBefore: 'Savanta a fost premiată pentru contribuțiile sale ',
+    sentenceAfter: ' în biologie.',
+    options: ['eminente', 'iminente'],
+    correctIndex: 0,
+    wrongTease:
+      '„Iminente” înseamnă „care urmează să se producă imediat”, nu „remarcabile”.',
+    correctNote:
+      '„Eminent” = remarcabil, strălucit; „iminent” = inevitabil și apropiat.',
+    hint: 'Pentru calități sau merite deosebite se folosește forma cu „e-” inițial.',
+    visualPair: 'atom-brain',
+  },
+  {
+    id: 'alc-16',
+    sentenceBefore: 'Gazda ne-a întâmpinat într-o atmosferă ',
+    sentenceAfter: ' și relaxată.',
+    options: ['familiară', 'familială'],
+    correctIndex: 0,
+    wrongTease:
+      '„Familială” se referă strict la familie, nu la o atitudine prietenoasă și apropiată.',
+    correctNote:
+      '„Familiar” = prietenos, obișnuit, cunoscut; „familial” = privitor la familie.',
+    hint: 'Cuvântul potrivit pentru „apropiat, cunoscut” conține litera „r” spre final.',
+    visualPair: 'candy',
+  },
+  {
+    id: 'alc-17',
+    sentenceBefore: 'Medicul a consemnat și istoricul ',
+    sentenceAfter: ' al pacientului.',
+    options: ['familiar', 'familial'],
+    correctIndex: 1,
+    wrongTease:
+      '„Familiar” înseamnă „obișnuit, prietenos”, nu „care aparține familiei”.',
+    correctNote:
+      '„Familial” = care ține de familie; „familiar” = cunoscut, apropiat.',
+    hint: 'Termenul legat direct de rude și de familie se termină în „-ial”.',
+    visualPair: 'kidney-nerve',
+  },
+  {
+    id: 'alc-18',
+    sentenceBefore: 'Cursul practic are un rol ',
+    sentenceAfter: ' față de lecțiile de teorie.',
+    options: ['complementar', 'complimentar'],
+    correctIndex: 0,
+    wrongTease:
+      '„Complimentar” înseamnă „măgulitor”, nu „care întregește un tot”.',
+    correctNote:
+      '„Complementar” = care completează; „complimentar” = laudativ, măgulitor.',
+    hint: 'Rădăcina corectă provine de la „complement” (cu „e”), nu de la „compliment”.',
+    visualPair: 'binoculars',
+  },
+  {
+    id: 'alc-19',
+    sentenceBefore: 'Juriul a urmărit atent ',
+    sentenceAfter: ' artistică a tinerilor violoniști.',
+    options: ['evaluarea', 'evoluția'],
+    correctIndex: 1,
+    wrongTease:
+      '„Evaluarea” este aprecierea cu note sau calificative, nu prestația ori progresul.',
+    correctNote:
+      '„Evoluție” = desfășurare, progres, prestație; „evaluare” = apreciere a valorii.',
+    hint: 'Pentru progresul sau prestația de pe scenă se folosește termenul cu „o” în prima silabă după „e-”.',
+    visualPair: 'atom-brain',
+  },
+  {
+    id: 'alc-20',
+    sentenceBefore: 'Consiliul se întrunește în ședința ',
+    sentenceAfter: ' din fiecare lună.',
+    options: ['ordinală', 'ordinară'],
+    correctIndex: 1,
+    wrongTease:
+      '„Ordinală” arată ordinea numerică (ex. numeral ordinal), nu caracterul obișnuit.',
+    correctNote:
+      '„Ordinar” = obișnuit, programat regulat; „ordinal” = care indică ordinea.',
+    hint: 'Ședința obișnuită lunară se numește „ordinară” (terminată în „-ară”).',
+    visualPair: 'court',
   },
 ];
 
@@ -774,5 +998,145 @@ export const CULTISM_ROUNDS: CultismRound[] = [
     explanation:
       '„Topic” înseamnă în română „local, de uz extern”; pentru o temă de discuție spunem „subiect” sau „temă”.',
     hint: 'Înlocuiți anglicismul „topic” cu substantivul românesc propriu pentru ideea discutată.',
+  },
+  {
+    id: 'cult-11',
+    pompousSentence: 'Am primit un feedback pozitiv la prezentarea proiectului.',
+    highlightedSnobbery: 'feedback pozitiv',
+    options: [
+      'Am primit aprecieri favorabile la prezentarea proiectului.',
+      'Am primit un retur de feedback bun la proiect.',
+      'Am receptat un feedback favorizant la prezentare.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'Când ne referim la o reacție clară de aprobare, formulările românești „aprecieri favorabile” ori „păreri bune” sunt mult mai firești.',
+    hint: 'Alegeți expresia românească simplă pentru impresii bune din partea publicului.',
+  },
+  {
+    id: 'cult-12',
+    pompousSentence: 'Participarea la atelier este oferită în mod gratuit tuturor elevilor.',
+    highlightedSnobbery: 'în mod gratuit',
+    options: [
+      'Participarea la atelier este gratuită pentru toți elevii.',
+      'Participarea se face per mod gratuit pentru elevi.',
+      'Participarea la atelier este oferită cu caracter gratuit.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'Locuțiunea greoaie „în mod gratuit” poate fi înlocuită firesc și concis cu adjectivul „gratuită”.',
+    hint: 'Eliminați formula birocratică „în mod” și păstrați un singur adjectiv limpede.',
+  },
+  {
+    id: 'cult-13',
+    pompousSentence: 'Școala a implementat rapid o soluție pentru biblioteca digitală.',
+    highlightedSnobbery: 'a implementat o soluție',
+    options: [
+      'Școala a aplicat rapid o soluție pentru biblioteca digitală.',
+      'Școala a realizat implementarea soluției pentru bibliotecă.',
+      'Școala a operaționalizat o soluție digitală.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'În contexte uzuale, verbul simplu „a aplica” ori „a introduce” sună mai natural decât lemnosul „a implementat”.',
+    hint: 'Alegeți verbul românesc scurt pentru punerea în practică a unei idei.',
+  },
+  {
+    id: 'cult-14',
+    pompousSentence: 'Directorul a organizat un scurt briefing înainte de concurs.',
+    highlightedSnobbery: 'un scurt briefing',
+    options: [
+      'Directorul a ținut o scurtă informare înainte de concurs.',
+      'Directorul a efectuat un briefing sumar pre-concurs.',
+      'Directorul a derulat o ședință de briefing scurt.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'Împrumutul englezesc „briefing” poate fi redat clar și elegant în română prin „informare” sau „instructaj”.',
+    hint: 'Înlocuiți anglicismul cu substantivul românesc potrivit unei scurte ședințe cu lămuriri.',
+  },
+  {
+    id: 'cult-15',
+    pompousSentence: 'Propunerea colegului meu face sens pentru toată clasa.',
+    highlightedSnobbery: 'face sens',
+    options: [
+      'Propunerea colegului meu are sens pentru toată clasa.',
+      'Propunerea colegului generează sens la nivel de clasă.',
+      'Propunerea face sens logic pentru clasa întreagă.',
+    ],
+    correctIndex: 0,
+    explanation:
+      '„A face sens” este un calc mecanic după engleză („make sense”); în limba română corectă spunem „a avea sens”.',
+    hint: 'Schimbați verbul calchiat „a face” cu verbul românesc firesc din expresia cu „sens”.',
+  },
+  {
+    id: 'cult-16',
+    pompousSentence: 'Doresc să adresez o întrebare clară invitatului nostru.',
+    highlightedSnobbery: 'să adresez o întrebare',
+    options: [
+      'Doresc să îi pun o întrebare clară invitatului nostru.',
+      'Doresc să direcționez o întrebare clară invitatului.',
+      'Doresc să lansez o adresare de întrebare.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'În limba română naturală, întrebările „se pun” („a pune o întrebare”), nu „se adresează” ca scrisorile.',
+    hint: 'Folosiți verbul simplu și încetățenit în română pentru formularea unei întrebări.',
+  },
+  {
+    id: 'cult-17',
+    pompousSentence: 'Cartea abordează o temă discutată intens la nivel de societate.',
+    highlightedSnobbery: 'la nivel de societate',
+    options: [
+      'Cartea abordează o temă discutată intens în societate.',
+      'Cartea tratează tema la palierul de societate.',
+      'Cartea abordează o temă per nivel societal.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'Formula „la nivel de societate” este un clișeu greoi de limbă de lemn; simplul „în societate” este clar și elegant.',
+    hint: 'Reduceți expresia stufoasă la o singură prepoziție simplă.',
+  },
+  {
+    id: 'cult-18',
+    pompousSentence: 'Elevul și-a updatat datele de contact în formular.',
+    highlightedSnobbery: 'și-a updatat',
+    options: [
+      'Elevul și-a actualizat datele de contact în formular.',
+      'Elevul și-a făcut update la datele din formular.',
+      'Elevul și-a re-updatat informațiile de contact.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'Verbul englezesc adaptat „a updata” are un echivalent românesc exact și îngrijit: „a actualiza”.',
+    hint: 'Folosiți verbul literar românesc format de la adjectivul „actual”.',
+  },
+  {
+    id: 'cult-19',
+    pompousSentence: 'Noua lege va produce un impact major asupra școlilor.',
+    highlightedSnobbery: 'un impact major',
+    options: [
+      'Noua lege va avea o influență puternică asupra școlilor.',
+      'Noua lege va determina impactări majore la școli.',
+      'Noua lege va aduce un impact de magnitudine majoră.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'Clișeul „impact major” poate fi înlocuit limpede cu „influență puternică”, „efecte importante” sau „urmări semnificative”.',
+    hint: 'Evitați formula de jargon și alegeți cuvinte românești firești.',
+  },
+  {
+    id: 'cult-20',
+    pompousSentence: 'Au organizat o întâlnire exclusivistă doar pentru premianți.',
+    highlightedSnobbery: 'o întâlnire exclusivistă',
+    options: [
+      'Au organizat o întâlnire restrânsă doar pentru premianți.',
+      'Au organizat un meeting exclusivist pentru premianți.',
+      'Au creat o întâlnire cu caracter de exclusivitate.',
+    ],
+    correctIndex: 0,
+    explanation:
+      '„Exclusivist” este folosit adesea prețios și impropriu; pentru o adunare cu un număr limitat de participanți se spune „restrânsă”.',
+    hint: 'Alegeți adjectivul românesc simplu pentru o întâlnire cu acces limitat.',
   },
 ];

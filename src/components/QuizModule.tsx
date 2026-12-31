@@ -1174,7 +1174,11 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
 
         <ScrollNavControls
           showFloating={true}
-          onGoToLessons={handleRequestExitToLessons}
+          onGoToLessons={
+            postFeedbackExitTarget === 'lessons'
+              ? undefined
+              : handleRequestExitToLessons
+          }
         />
       </main>
 

@@ -213,7 +213,7 @@ function buildAbandonFeedbackReport(
     const mapped = s.roundIds
       .map((id) => COMIC_PEARL_ROUNDS.find((r) => r.id === id))
       .filter((r): r is ComicPearlRound => Boolean(r));
-    const list = mapped.length === 7 ? mapped : COMIC_PEARL_ROUNDS.slice(0, 7);
+    const list = mapped.length === 20 ? mapped : COMIC_PEARL_ROUNDS.slice(0, 20);
     list.forEach((r, idx) => {
       const rs = s.roundStates?.[idx];
       let status: AbandonRoundExplanation['status'] = 'unanswered';
@@ -244,7 +244,7 @@ function buildAbandonFeedbackReport(
     const mapped = s.roundIds
       .map((id) => ALCHEMIST_ROUNDS.find((r) => r.id === id))
       .filter((r): r is AlchemistRound => Boolean(r));
-    const list = mapped.length === 7 ? mapped : ALCHEMIST_ROUNDS.slice(0, 7);
+    const list = mapped.length === 20 ? mapped : ALCHEMIST_ROUNDS.slice(0, 20);
     list.forEach((r, idx) => {
       const rs = s.roundStates?.[idx];
       let status: AbandonRoundExplanation['status'] = 'unanswered';
@@ -272,7 +272,7 @@ function buildAbandonFeedbackReport(
     const mapped = s.roundIds
       .map((id) => CULTISM_ROUNDS.find((r) => r.id === id))
       .filter((r): r is CultismRound => Boolean(r));
-    const list = mapped.length === 6 ? mapped : CULTISM_ROUNDS.slice(0, 6);
+    const list = mapped.length === 20 ? mapped : CULTISM_ROUNDS.slice(0, 20);
     list.forEach((r, idx) => {
       const rs = s.roundStates?.[idx];
       let status: AbandonRoundExplanation['status'] = 'unanswered';
@@ -368,7 +368,7 @@ export const GAMES_CATALOG: GameMeta[] = [
       'Pasul 1: decideți dacă enunțul este corect sau conține o eroare comică. Pasul 2 (pentru enunțuri greșite): alegeți formularea literară firească. Puteți reveni cu săgeata la stânga la enunțurile rezolvate anterior.',
     scoringSummary:
       '15 p integral (verdict și corectare exacte) · 5 p parțial (eroare detectată, dar înlocuire greșită) · Indiciu: -5 p.',
-    roundsPerSession: 7,
+    roundsPerSession: 20,
     pointsPerRound: 15,
   },
   {
@@ -378,10 +378,10 @@ export const GAMES_CATALOG: GameMeta[] = [
     description:
       'Așezați pe talerul potrivit forma literară corectă, evitând confuziile paronimice și etimologiile populare.',
     instructions:
-      'Citiți propoziția cu spațiul liber și alegeți dintre cele două cuvinte forma corectă conform DOOM 3. Puteți folosi un indiciu sau reveni cu săgeata la stânga pentru a reciti explicațiile rundelor anterioare.',
+      'Citiți propoziția cu spațiul liber și alegeți dintre cele două cuvinte forma corectă conform DOOM 3. Puteți folosi un indiciu sau naviga între enunțuri cu săgețile laterale.',
     scoringSummary:
       '15 p integral (răspuns corect fără indiciu) · 10 p parțial (răspuns corect după indiciu) · Indiciu: -5 p.',
-    roundsPerSession: 7,
+    roundsPerSession: 20,
     pointsPerRound: 15,
   },
   {
@@ -391,10 +391,10 @@ export const GAMES_CATALOG: GameMeta[] = [
     description:
       'Înlocuiți formulele pretențioase și calcurile (precum „în locație” sau „s-a focusat”) cu exprimarea firească în limba română.',
     instructions:
-      'Analizați formula pretențioasă evidențiată și alegeți varianta firească și corectă. La o primă alegere greșită primiți a doua încercare cu punctaj parțial și puteți reveni cu săgeata la stânga la replicile anterioare.',
+      'Analizați formula pretențioasă evidențiată și alegeți varianta firească și corectă. La o primă alegere greșită primiți a doua încercare cu punctaj parțial și navigați între replici cu săgețile laterale.',
     scoringSummary:
       '15 p integral (din prima încercare) · 7 p parțial (din a doua încercare) · Indiciu: -4 p.',
-    roundsPerSession: 6,
+    roundsPerSession: 20,
     pointsPerRound: 15,
   },
 ];
@@ -838,14 +838,16 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleStartOrRestart(displayedMeta.id)}
-                  className="inline-flex items-center justify-center gap-2 text-center px-6 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[42px] cursor-pointer"
-                >
-                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                  <span>(Re)Începe</span>
-                </button>
+                {!activeGame && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartOrRestart(displayedMeta.id)}
+                    className="inline-flex items-center justify-center gap-2 text-center px-6 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[42px] cursor-pointer"
+                  >
+                    <Play className="w-4 h-4" aria-hidden="true" />
+                    <span>Începe</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1042,7 +1044,9 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
 
         <ScrollNavControls
           showFloating={true}
-          onGoToLessons={handleRequestExitToLessons}
+          onGoToLessons={
+            abandonFeedback && !activeGame ? undefined : handleRequestExitToLessons
+          }
         />
       </main>
 
@@ -1386,6 +1390,14 @@ const GameSummaryCard: React.FC<{
           <ArrowLeft className="w-4 h-4" />
           <span>Revizuiește explicațiile</span>
         </button>
+        <button
+          type="button"
+          onClick={onReplay}
+          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
+        >
+          <RefreshCw className="w-4 h-4" aria-hidden="true" />
+          <span>Regenerează</span>
+        </button>
       </div>
     </section>
   );
@@ -1680,7 +1692,7 @@ const SurgeonGame: React.FC<{
         >
           <GameFloatingSideArrows
             canPrev={session.index > 0}
-            canNext={rs.checked}
+            canNext={rs.checked && session.index + 1 < rounds.length}
             highlightNext={rs.checked}
             onPrev={handlePrev}
             onNext={handleNext}
@@ -1834,7 +1846,7 @@ const EMPTY_PEARLS_ROUND: PearlsRoundState = {
 
 function createPearlsSession(): SavedPearlsSession {
   return {
-    roundIds: shufflePick(COMIC_PEARL_ROUNDS, 7).map((r) => r.id),
+    roundIds: shufflePick(COMIC_PEARL_ROUNDS, 20).map((r) => r.id),
     index: 0,
     score: 0,
     correctCount: 0,
@@ -1859,7 +1871,7 @@ const ComicPearlsGame: React.FC<{
   const [paused, setPaused] = useState(false);
   const [session, setSession] = useState<SavedPearlsSession>(() => {
     const saved = loadSavedSession<SavedPearlsSession>('pearls');
-    if (saved && saved.roundIds?.length === 7 && saved.roundStates) return saved;
+    if (saved && saved.roundIds?.length === 20 && saved.roundStates) return saved;
     return createPearlsSession();
   });
 
@@ -1871,7 +1883,7 @@ const ComicPearlsGame: React.FC<{
     const mapped = session.roundIds
       .map((id) => COMIC_PEARL_ROUNDS.find((r) => r.id === id))
       .filter((r): r is ComicPearlRound => Boolean(r));
-    return mapped.length === 7 ? mapped : COMIC_PEARL_ROUNDS.slice(0, 7);
+    return mapped.length === 20 ? mapped : COMIC_PEARL_ROUNDS.slice(0, 20);
   }, [session.roundIds]);
 
   const current = rounds[session.index] ?? rounds[0];
@@ -2179,7 +2191,7 @@ const ComicPearlsGame: React.FC<{
         <blockquote className="relative py-6 px-12 sm:px-14 bg-[#FBF9F5] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-center">
           <GameFloatingSideArrows
             canPrev={session.index > 0}
-            canNext={rs.phase === 'result'}
+            canNext={rs.phase === 'result' && session.index + 1 < rounds.length}
             highlightNext={rs.phase === 'result'}
             onPrev={handlePrev}
             onNext={handleNext}
@@ -2297,7 +2309,7 @@ const EMPTY_ALCHEMIST_ROUND: AlchemistRoundState = {
 
 function createAlchemistSession(): SavedAlchemistSession {
   return {
-    roundIds: shufflePick(ALCHEMIST_ROUNDS, 7).map((r) => r.id),
+    roundIds: shufflePick(ALCHEMIST_ROUNDS, 20).map((r) => r.id),
     index: 0,
     score: 0,
     correctCount: 0,
@@ -2321,7 +2333,7 @@ const AlchemistGame: React.FC<{
   const [paused, setPaused] = useState(false);
   const [session, setSession] = useState<SavedAlchemistSession>(() => {
     const saved = loadSavedSession<SavedAlchemistSession>('alchemist');
-    if (saved && saved.roundIds?.length === 7 && saved.roundStates) return saved;
+    if (saved && saved.roundIds?.length === 20 && saved.roundStates) return saved;
     return createAlchemistSession();
   });
 
@@ -2333,7 +2345,7 @@ const AlchemistGame: React.FC<{
     const mapped = session.roundIds
       .map((id) => ALCHEMIST_ROUNDS.find((r) => r.id === id))
       .filter((r): r is AlchemistRound => Boolean(r));
-    return mapped.length === 7 ? mapped : ALCHEMIST_ROUNDS.slice(0, 7);
+    return mapped.length === 20 ? mapped : ALCHEMIST_ROUNDS.slice(0, 20);
   }, [session.roundIds]);
 
   const current = rounds[session.index] ?? rounds[0];
@@ -2542,7 +2554,7 @@ const AlchemistGame: React.FC<{
         <div className="relative py-4 px-12 sm:px-14 bg-[#FBF9F5] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg">
           <GameFloatingSideArrows
             canPrev={session.index > 0}
-            canNext={rs.picked !== null}
+            canNext={rs.picked !== null && session.index + 1 < rounds.length}
             highlightNext={rs.picked !== null}
             onPrev={handlePrev}
             onNext={handleNext}
@@ -2646,7 +2658,7 @@ const EMPTY_CULTISM_ROUND: CultismRoundState = {
 
 function createCultismSession(): SavedCultismSession {
   return {
-    roundIds: shufflePick(CULTISM_ROUNDS, 6).map((r) => r.id),
+    roundIds: shufflePick(CULTISM_ROUNDS, 20).map((r) => r.id),
     index: 0,
     score: 0,
     correctCount: 0,
@@ -2671,7 +2683,7 @@ const CultismGame: React.FC<{
   const [paused, setPaused] = useState(false);
   const [session, setSession] = useState<SavedCultismSession>(() => {
     const saved = loadSavedSession<SavedCultismSession>('cultisms');
-    if (saved && saved.roundIds?.length === 6 && saved.roundStates) return saved;
+    if (saved && saved.roundIds?.length === 20 && saved.roundStates) return saved;
     return createCultismSession();
   });
 
@@ -2683,7 +2695,7 @@ const CultismGame: React.FC<{
     const mapped = session.roundIds
       .map((id) => CULTISM_ROUNDS.find((r) => r.id === id))
       .filter((r): r is CultismRound => Boolean(r));
-    return mapped.length === 6 ? mapped : CULTISM_ROUNDS.slice(0, 6);
+    return mapped.length === 20 ? mapped : CULTISM_ROUNDS.slice(0, 20);
   }, [session.roundIds]);
 
   const current = rounds[session.index] ?? rounds[0];
@@ -2897,7 +2909,7 @@ const CultismGame: React.FC<{
         <div className="relative py-5 px-12 sm:px-14 bg-[#F2EDE4] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-lg space-y-2">
           <GameFloatingSideArrows
             canPrev={session.index > 0}
-            canNext={rs.roundOutcome !== null}
+            canNext={rs.roundOutcome !== null && session.index + 1 < rounds.length}
             highlightNext={rs.roundOutcome !== null}
             onPrev={handlePrev}
             onNext={handleNext}

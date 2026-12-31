@@ -77,6 +77,22 @@ svg text {
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+/* Romanian typographic paragraphs: first-line indent (alineat), no vertical gap between consecutive paragraphs */
+main p.text-justify:not(.uppercase):not(.text-center),
+main p.leading-relaxed:not(.uppercase):not(.text-center) {
+  text-indent: 2rem;
+}
+
+main p:not(.uppercase):not(.text-center):has(+ p:not(.uppercase):not(.text-center)) {
+  margin-bottom: 0 !important;
+  margin-block-end: 0 !important;
+}
+
+main p:not(.uppercase):not(.text-center) + p:not(.uppercase):not(.text-center) {
+  margin-top: 0 !important;
+  margin-block-start: 0 !important;
+}
+
 .lrc-print-guard {
   display: none;
 }
