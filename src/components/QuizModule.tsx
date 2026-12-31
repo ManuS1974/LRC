@@ -4,7 +4,10 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Clock,
+  Play,
   RefreshCw,
+  Square,
   XCircle,
 } from 'lucide-react';
 import { QUIZ_BANK, QuizQuestion } from '../data/quizBank';
@@ -32,11 +35,25 @@ interface GeneratedQuizItem {
   referenceNote: string;
 }
 
+type QuizStatus = 'ready' | 'running' | 'paused' | 'submitted' | 'expired';
+
 const OPTION_LETTERS = ['a', 'b', 'c', 'd', 'e'] as const;
 const TOTAL_ITEMS = 18;
 const SINGLE_CORRECT_COUNT = 13; // ~70% (72.2%)
 const MULTI_CORRECT_COUNT = 5; // ~30% (27.8%)
-const MAX_SCORE = TOTAL_ITEMS * 5; // 90 puncte
+const MAX_SCORE = TOTAL_ITEMS * 5; // 90 puncte (+ 1 p din oficiu la notă)
+
+const NUANCED_CATEGORY_HINTS = [
+  'cultism',
+  'paronim',
+  'contamin',
+  'contradic',
+  'etimologi',
+  'hipercorect',
+  'prepozi',
+  'sintax',
+  'acord',
+];
 
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
@@ -97,6 +114,43 @@ function generateQuizSet(recentlyUsedIds: Set<string>): {
   };
 }
 
+/**
+ * Calculează dinamic timpul maxim de rezolvare (în secunde) pe baza
+ * lungimii textului, a numărului de variante corecte și a dificultății categoriei.
+ */
+function calculateDynamicTimeLimitSeconds(items: GeneratedQuizItem[]): number {
+  let totalSeconds = 0;
+
+  for (const item of items) {
+    const isMulti = item.correctIndices.length === 2;
+    const textCombined = `${item.question} ${item.options.join(' ')}`;
+    const wordCount = textCombined
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+
+    const baseSeconds = isMulti ? 46 : 30;
+    const readingSeconds = wordCount * (isMulti ? 0.42 : 0.34);
+
+    const catLower = item.category.toLowerCase();
+    const isNuanced = NUANCED_CATEGORY_HINTS.some((kw) => catLower.includes(kw));
+    const difficultyBonus = isNuanced ? 7 : 0;
+
+    totalSeconds += baseSeconds + readingSeconds + difficultyBonus;
+  }
+
+  // Rotunjire la cel mai apropiat minut superior, încadrat realist pentru 18 itemi
+  const minutes = Math.min(25, Math.max(10, Math.ceil(totalSeconds / 60)));
+  return minutes * 60;
+}
+
+function formatTimer(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 function scoreQuizItem(
   selected: number[],
   correctIndices: number[]
@@ -135,11 +189,100 @@ function formatPoints(value: number): string {
   return value.toString().replace('.', ',');
 }
 
+function formatGrade(pointsOutOf90: number): string {
+  const grade = Math.min(10, Math.max(1, pointsOutOf90 / 10 + 1));
+  return grade.toFixed(2).replace('.', ',');
+}
+
 function jumpToElement(el: HTMLElement | null) {
   if (!el) return;
   const headerOffset = 64;
   const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
   window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+}
+
+interface QuizSummaryData {
+  totalPoints: number;
+  fullCount: number;
+  partialCount: number;
+  wrongCount: number;
+  answeredTotal: number;
+  answeredSingle: number;
+  answeredMulti: number;
+  singleCorrectCount: number;
+  multiCorrectCount: number;
+  singleTotal: number;
+  multiTotal: number;
+  details: Array<{
+    item: GeneratedQuizItem;
+    selected: number[];
+    points: number;
+    status: 'correct' | 'partial' | 'wrong';
+  }>;
+}
+
+function computeQuizSummary(
+  items: GeneratedQuizItem[],
+  answers: Record<string, number[]>
+): QuizSummaryData {
+  let totalPoints = 0;
+  let fullCount = 0;
+  let partialCount = 0;
+  let wrongCount = 0;
+  let answeredTotal = 0;
+  let answeredSingle = 0;
+  let answeredMulti = 0;
+  let singleCorrectCount = 0;
+  let multiCorrectCount = 0;
+  let singleTotal = 0;
+  let multiTotal = 0;
+
+  const details = items.map((item) => {
+    const isMulti = item.correctIndices.length === 2;
+    if (isMulti) multiTotal += 1;
+    else singleTotal += 1;
+
+    const selected = answers[item.id] ?? [];
+    if (selected.length > 0) {
+      answeredTotal += 1;
+      if (isMulti) answeredMulti += 1;
+      else answeredSingle += 1;
+    }
+
+    const evalResult = scoreQuizItem(selected, item.correctIndices);
+    totalPoints += evalResult.points;
+
+    if (evalResult.status === 'correct') {
+      fullCount += 1;
+      if (isMulti) multiCorrectCount += 1;
+      else singleCorrectCount += 1;
+    } else if (evalResult.status === 'partial') {
+      partialCount += 1;
+    } else {
+      wrongCount += 1;
+    }
+
+    return {
+      item,
+      selected,
+      ...evalResult,
+    };
+  });
+
+  return {
+    totalPoints,
+    fullCount,
+    partialCount,
+    wrongCount,
+    answeredTotal,
+    answeredSingle,
+    answeredMulti,
+    singleCorrectCount,
+    multiCorrectCount,
+    singleTotal,
+    multiTotal,
+    details,
+  };
 }
 
 export const QuizModule: React.FC<QuizModuleProps> = ({
@@ -152,15 +295,18 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const recentlyUsedRef = useRef<Set<string>>(new Set());
   const quizContentRef = useRef<HTMLDivElement | null>(null);
 
-  const initialGeneration = useMemo(() => {
+  const initialState = useMemo(() => {
     const gen = generateQuizSet(recentlyUsedRef.current);
     gen.usedIds.forEach((id) => recentlyUsedRef.current.add(id));
-    return gen.items;
+    const limitSeconds = calculateDynamicTimeLimitSeconds(gen.items);
+    return { items: gen.items, limitSeconds };
   }, []);
 
-  const [quizItems, setQuizItems] = useState<GeneratedQuizItem[]>(initialGeneration);
+  const [quizItems, setQuizItems] = useState<GeneratedQuizItem[]>(initialState.items);
+  const [timeLimitSeconds, setTimeLimitSeconds] = useState<number>(initialState.limitSeconds);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(initialState.limitSeconds);
+  const [quizStatus, setQuizStatus] = useState<QuizStatus>('ready');
   const [answers, setAnswers] = useState<Record<string, number[]>>({});
-  const [submitted, setSubmitted] = useState(false);
   const [limitNoticeId, setLimitNoticeId] = useState<string | null>(null);
   const [resultFilter, setResultFilter] = useState<'all' | 'mistakes'>('all');
   const [showExitWarning, setShowExitWarning] = useState(false);
@@ -173,45 +319,57 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     return () => window.clearTimeout(id);
   }, []);
 
-  const answeredCount = useMemo(
-    () => quizItems.filter((item) => (answers[item.id]?.length ?? 0) > 0).length,
+  // Cronometru live cât timp testul se află în desfășurare
+  useEffect(() => {
+    if (quizStatus !== 'running') return;
+
+    const timerId = window.setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timerId);
+          setQuizStatus('expired');
+          setLimitNoticeId(null);
+          window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timerId);
+  }, [quizStatus]);
+
+  const summary = useMemo(
+    () => computeQuizSummary(quizItems, answers),
     [answers, quizItems]
   );
 
-  const results = useMemo(() => {
-    if (!submitted) return null;
+  const isFinished = quizStatus === 'submitted' || quizStatus === 'expired';
+  const isInProgress = quizStatus === 'running' || quizStatus === 'paused';
+  const isLastThreeMinutes = quizStatus === 'running' && remainingSeconds <= 180;
+  const allocatedMinutes = Math.round(timeLimitSeconds / 60);
+  const elapsedSeconds = Math.max(0, timeLimitSeconds - remainingSeconds);
 
-    let totalPoints = 0;
-    let fullCount = 0;
-    let partialCount = 0;
-    let wrongCount = 0;
+  const handleStartQuiz = () => {
+    setQuizStatus('running');
+    window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+  };
 
-    const details = quizItems.map((item) => {
-      const selected = answers[item.id] ?? [];
-      const evalResult = scoreQuizItem(selected, item.correctIndices);
-      totalPoints += evalResult.points;
-      if (evalResult.status === 'correct') fullCount += 1;
-      else if (evalResult.status === 'partial') partialCount += 1;
-      else wrongCount += 1;
+  const handleStopQuiz = () => {
+    if (quizStatus !== 'running') return;
+    setQuizStatus('paused');
+    setLimitNoticeId(null);
+    window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+  };
 
-      return {
-        item,
-        selected,
-        ...evalResult,
-      };
-    });
-
-    return {
-      totalPoints,
-      fullCount,
-      partialCount,
-      wrongCount,
-      details,
-    };
-  }, [answers, quizItems, submitted]);
+  const handleResumeQuiz = () => {
+    if (quizStatus !== 'paused' || remainingSeconds <= 0) return;
+    setQuizStatus('running');
+    window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+  };
 
   const handleToggleOption = (itemId: string, optionIdx: number) => {
-    if (submitted) return;
+    if (quizStatus !== 'running') return;
 
     setAnswers((prev) => {
       const current = prev[itemId] ?? [];
@@ -242,23 +400,26 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     }
     const gen = generateQuizSet(recentlyUsedRef.current);
     gen.usedIds.forEach((id) => recentlyUsedRef.current.add(id));
+    const newLimit = calculateDynamicTimeLimitSeconds(gen.items);
 
     setQuizItems(gen.items);
+    setTimeLimitSeconds(newLimit);
+    setRemainingSeconds(newLimit);
     setAnswers({});
-    setSubmitted(false);
+    setQuizStatus('ready');
     setLimitNoticeId(null);
     setResultFilter('all');
     window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
   };
 
   const handleSubmit = () => {
-    setSubmitted(true);
+    setQuizStatus('submitted');
     setLimitNoticeId(null);
     window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
   };
 
   const handleRequestExitToLessons = () => {
-    if (!submitted) {
+    if (isInProgress) {
       setPendingDestination('lessons');
       setShowExitWarning(true);
     } else {
@@ -269,10 +430,11 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const handleConfirmExit = () => {
     const dest = pendingDestination;
     setAnswers({});
-    setSubmitted(false);
     setLimitNoticeId(null);
     setShowExitWarning(false);
     setPendingDestination(null);
+    setQuizStatus('ready');
+    setRemainingSeconds(timeLimitSeconds);
     if (dest && dest !== 'lessons') {
       onNavigate(dest);
     } else {
@@ -285,7 +447,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
       window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
       return;
     }
-    if (!submitted) {
+    if (isInProgress) {
       setPendingDestination(dest);
       setShowExitWarning(true);
       return;
@@ -294,12 +456,124 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   };
 
   const displayedDetails = useMemo(() => {
-    if (!results) return [];
+    if (!isFinished) return [];
     if (resultFilter === 'mistakes') {
-      return results.details.filter((d) => d.status !== 'correct');
+      return summary.details.filter((d) => d.status !== 'correct');
     }
-    return results.details;
-  }, [resultFilter, results]);
+    return summary.details;
+  }, [isFinished, resultFilter, summary.details]);
+
+  const renderSummaryCard = (mode: 'paused' | 'submitted' | 'expired') => {
+    const heading =
+      mode === 'paused'
+        ? 'Bilanț intermediar'
+        : mode === 'expired'
+        ? 'Timp expirat — Bilanț final'
+        : 'Bilanț final';
+
+    const gradeStr = formatGrade(summary.totalPoints);
+    const pointsPartStr = (summary.totalPoints / 10).toFixed(2).replace('.', ',');
+
+    return (
+      <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#EBE5DA] dark:border-[#2C2722]">
+          <div>
+            <p className="uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
+              {heading}
+            </p>
+            <p className="font-serif font-semibold text-[#7C1D26] dark:text-[#E06C78] mt-1 tabular-nums">
+              {formatPoints(summary.totalPoints)} / {MAX_SCORE} puncte
+            </p>
+          </div>
+
+          <div className="sm:text-right tabular-nums">
+            <p className="uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
+              Nota finală (+1 p oficiu)
+            </p>
+            <p className="font-serif font-bold text-[#14532D] dark:text-[#6EE7B7] mt-1">
+              {gradeStr} / 10{' '}
+              <span className="font-normal text-[#57534E] dark:text-[#B8B0A4]">
+                ({pointsPartStr} + 1,00)
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {/* Numărul de itemi rezolvați pe tipuri */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 tabular-nums">
+          <div className="rounded-md bg-[#FBF9F5] dark:bg-[#25211D] border border-[#EBE5DA] dark:border-[#332D27] px-4 py-3 space-y-1">
+            <p className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+              Cu un singur răspuns corect
+            </p>
+            <p className="text-[#44403C] dark:text-[#D6CFC4] text-justify">
+              Rezolvați: <strong>{summary.answeredSingle} / {summary.singleTotal}</strong>{' '}
+              · Corecți: <strong className="text-[#14532D] dark:text-[#6EE7B7]">{summary.singleCorrectCount}</strong>
+            </p>
+          </div>
+
+          <div className="rounded-md bg-[#FBF9F5] dark:bg-[#25211D] border border-[#EBE5DA] dark:border-[#332D27] px-4 py-3 space-y-1">
+            <p className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+              Cu două răspunsuri corecte
+            </p>
+            <p className="text-[#44403C] dark:text-[#D6CFC4] text-justify">
+              Rezolvați: <strong>{summary.answeredMulti} / {summary.multiTotal}</strong>{' '}
+              · Corecți integral: <strong className="text-[#14532D] dark:text-[#6EE7B7]">{summary.multiCorrectCount}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[#44403C] dark:text-[#D6CFC4] tabular-nums">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[#14532D] dark:text-[#6EE7B7]" aria-hidden="true" />
+            <span>Corecte integral (5 p): {summary.fullCount}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-[#92400E] dark:text-[#FCD34D]" aria-hidden="true" />
+            <span>Parțiale (2,5 p): {summary.partialCount}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <XCircle className="w-4 h-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
+            <span>Greșite / necompletate (0 p): {summary.wrongCount}</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EBE5DA] dark:border-[#2C2722] text-[#57534E] dark:text-[#B8B0A4] tabular-nums">
+          <span>
+            Scurși: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{formatTimer(elapsedSeconds)}</strong>
+          </span>
+          <span>
+            Rămași: <strong className="text-[#7C1D26] dark:text-[#F09BA3]">{formatTimer(remainingSeconds)}</strong>
+          </span>
+        </div>
+
+        {mode === 'paused' && (
+          <div className="pt-4 border-t border-[#DED7CA] dark:border-[#332D27] space-y-3">
+            <p className="font-semibold text-[#1C1917] dark:text-[#F5F2EB] text-justify">
+              Sesiunea nu a ajuns la final. Doriți să continuați de unde ați rămas,
+              păstrând bifele anterioare, punctajul acumulat și minutele rămase?
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[42px]"
+              >
+                <span>Punctaj explicat</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleResumeQuiz}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[42px]"
+              >
+                <Play className="w-4 h-4" aria-hidden="true" />
+                <span>Continuă</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors">
@@ -311,6 +585,54 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
         hideSearchAndDoom={true}
       />
 
+      {/* Floating Timer & Stop during running test (turns red in last 3 minutes) */}
+      {quizStatus === 'running' && (
+        <div
+          className={`fixed top-16 right-2 sm:right-4 z-30 inline-flex items-center gap-2.5 px-3 py-2 rounded-md border shadow-md transition-colors tabular-nums ${
+            isLastThreeMinutes
+              ? 'bg-[#B91C1C] dark:bg-[#DC2626] border-[#7F1D1D] dark:border-[#FCA5A5] text-white'
+              : 'bg-white/95 dark:bg-[#1D1A17]/95 border-[#D6CEBE] dark:border-[#332D27] text-[#1C1917] dark:text-[#F5F2EB]'
+          }`}
+          role="timer"
+          aria-live="off"
+        >
+          <Clock
+            className={`w-4 h-4 shrink-0 ${
+              isLastThreeMinutes ? 'text-white' : 'text-[#7C1D26] dark:text-[#E06C78]'
+            }`}
+            aria-hidden="true"
+          />
+          <span className="font-semibold tracking-wide">
+            {formatTimer(remainingSeconds)}
+          </span>
+          <button
+            type="button"
+            onClick={handleStopQuiz}
+            aria-label="Stop"
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold transition-colors cursor-pointer ${
+              isLastThreeMinutes
+                ? 'bg-white text-[#991B1B] border-white hover:bg-[#FEF2F2]'
+                : 'bg-[#7C1D26] dark:bg-[#9E2A35] text-white border-[#64151D] dark:border-[#B23B46] hover:bg-[#64151D] dark:hover:bg-[#85222C]'
+            }`}
+          >
+            <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+            <span>Stop</span>
+          </button>
+        </div>
+      )}
+
+      {/* Floating compact "Alt test" button once expired or submitted */}
+      {isFinished && (
+        <button
+          type="button"
+          onClick={handleRegenerate}
+          className="fixed top-16 right-2 sm:right-4 z-30 inline-flex items-center gap-1.5 px-3 py-2 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] border border-[#64151D] dark:border-[#B23B46] rounded-md shadow-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
+        >
+          <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Alt test</span>
+        </button>
+      )}
+
       <main className="max-w-5xl mx-auto px-4 sm:px-8 pb-8">
         <AppTitleBanner compact />
 
@@ -318,77 +640,103 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
           <MainNavGrid activeSection="quiz" onNavigate={handleNavClick} />
         </div>
 
-        {/* Quiz Title with "Alt test" button next to it + Rules */}
+        {/* Centered Section Title */}
         <div
           ref={quizContentRef}
-          className="scroll-mt-16 pb-6 border-b border-[#DED7CA] dark:border-[#332D27]"
+          className="scroll-mt-20 pb-5 text-center border-b border-[#DED7CA] dark:border-[#332D27]"
         >
-          <p className="text-xs tracking-widest uppercase text-[#78716C] dark:text-[#A39A8E] mb-1.5">
-            Evaluare interactivă
-          </p>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-serif text-[clamp(1.5rem,3.2vw,2.1rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              Test-grilă de normă literară
-            </h2>
-            <button
-              type="button"
-              onClick={handleRegenerate}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#1D1A17] hover:bg-[#E7DFD1] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Alt test</span>
-            </button>
-          </div>
-          <p className="mt-3 text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
-            Bifați varianta sau variantele corecte (una sau cel mult două) pentru fiecare
-            dintre cei 18 itemi. Fiecare item complet corect valorează 5 puncte (2,5
-            puncte parțial dacă indicați o singură variantă corectă dintre două), iar
-            alegerea unei variante greșite anulează punctajul itemului.
-          </p>
+          <h2 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] text-center">
+            Teste
+          </h2>
         </div>
 
-        {/* Final Score & Explained Solutions */}
-        {submitted && results ? (
-          <div className="mt-8 space-y-10">
-            {/* Score Summary Card */}
-            <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-6 border-b border-[#EBE5DA] dark:border-[#2C2722]">
-                <div>
-                  <p className="text-xs uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
-                    Rezultat final
-                  </p>
-                  <p className="font-serif text-4xl sm:text-5xl font-semibold text-[#7C1D26] dark:text-[#E06C78] mt-1 tabular-nums">
-                    {formatPoints(results.totalPoints)}{' '}
-                    <span className="text-2xl font-normal text-[#57534E] dark:text-[#B8B0A4]">
-                      / {MAX_SCORE} puncte
-                    </span>
-                  </p>
-                </div>
+        {/* Start Box: detailed prompt, grading scheme, rules, dynamic max time */}
+        {quizStatus === 'ready' && (
+          <section className="mt-6 bg-white dark:bg-[#1D1A17] border border-[#7C1D26]/35 dark:border-[#E06C78]/35 rounded-lg p-6 sm:p-8 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#EBE5DA] dark:border-[#2C2722]">
+              <span className="font-serif font-semibold text-[#7C1D26] dark:text-[#F09BA3]">
+                Test cronometrat
+              </span>
+              <span className="inline-flex items-center gap-2 font-semibold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
+                <Clock className="w-4 h-4 text-[#7C1D26] dark:text-[#E06C78]" aria-hidden="true" />
+                <span>Timp maxim alocat: {allocatedMinutes} min</span>
+              </span>
+            </div>
+
+            <div className="space-y-4 leading-relaxed">
+              <div className="space-y-1">
+                <p className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                  Cerința detaliată
+                </p>
+                <p className="text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                  Citiți cu atenție fiecare dintre cei {TOTAL_ITEMS} itemi și bifați
+                  varianta sau variantele corecte (una ori cel mult două din cinci),
+                  conform normei literare actuale și DOOM 3. Setul generat cuprinde{' '}
+                  {summary.singleTotal} itemi cu un singur răspuns corect și{' '}
+                  {summary.multiTotal} itemi cu două răspunsuri corecte.
+                </p>
               </div>
 
-              <div className="pt-5 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm text-[#44403C] dark:text-[#D6CFC4] tabular-nums">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#14532D] dark:text-[#6EE7B7]" aria-hidden="true" />
-                  <span>Corecte integral (5 p): {results.fullCount}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-[#92400E] dark:text-[#FCD34D]" aria-hidden="true" />
-                  <span>Punctaj parțial (2,5 p): {results.partialCount}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <XCircle className="w-4 h-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
-                  <span>Greșite / necompletate (0 p): {results.wrongCount}</span>
-                </div>
+              <div className="space-y-1">
+                <p className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                  Baremul de evaluare
+                </p>
+                <p className="text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                  Fiecare item rezolvat integral valorează 5 puncte (total maxim{' '}
+                  {MAX_SCORE} puncte). Pentru itemii cu două variante corecte se acordă
+                  2,5 puncte parțial dacă bifați doar una dintre ele. Orice variantă
+                  greșită bifată anulează punctajul acelui item (0 puncte). La calculul
+                  notei finale se adaugă 1 punct din oficiu (punctaj împărțit la 10, plus
+                  1,00 din oficiu).
+                </p>
               </div>
-            </section>
+
+              <div className="space-y-1">
+                <p className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                  Regulile de desfășurare
+                </p>
+                <p className="text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                  Limita temporală ({allocatedMinutes} minute) a fost calculată dinamic în
+                  funcție de complexitatea și întinderea celor {TOTAL_ITEMS} itemi
+                  generați. Puteți apăsa butonul Stop oricând pentru a vedea bilanțul
+                  intermediar și a decide dacă reluați cu bifele, punctajul și minutele
+                  păstrate. În ultimele 3 minute, cronometrul flotant se înroșește ca
+                  avertizare; la expirarea timpului sau la apăsarea butonului „Punctaj
+                  explicat” apar bilanțul final și explicațiile.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-[#EBE5DA] dark:border-[#2C2722] flex justify-center">
+              <button
+                type="button"
+                onClick={handleStartQuiz}
+                className="inline-flex items-center justify-center gap-2 px-7 py-3 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[44px]"
+              >
+                <Play className="w-4 h-4" aria-hidden="true" />
+                <span>Începe</span>
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Paused Intermediate Summary Card */}
+        {quizStatus === 'paused' && (
+          <div className="mt-6">{renderSummaryCard('paused')}</div>
+        )}
+
+        {/* Final Score & Explained Solutions */}
+        {isFinished && (
+          <div className="mt-6 space-y-8">
+            {renderSummaryCard(quizStatus === 'expired' ? 'expired' : 'submitted')}
 
             {/* Solutions Heading & Filter */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DED7CA] dark:border-[#332D27] pb-4">
               <div className="min-w-0">
-                <h3 className="font-serif text-[clamp(1.35rem,2.8vw,1.875rem)] font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Răspunsurile corecte explicate
+                <h3 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                  Răspunsuri explicate
                 </h3>
-                <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
+                <p className="text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
                   Explicații conforme cu norma literară actuală și DOOM 3.
                 </p>
               </div>
@@ -397,32 +745,32 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setResultFilter('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     resultFilter === 'all'
                       ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
                       : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
                   }`}
                 >
-                  Toți itemii (18)
+                  Toți (18)
                 </button>
                 <button
                   type="button"
                   onClick={() => setResultFilter('mistakes')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     resultFilter === 'mistakes'
                       ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
                       : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
                   }`}
                 >
-                  Greșeli și parțiale ({results.partialCount + results.wrongCount})
+                  Greșeli ({summary.partialCount + summary.wrongCount})
                 </button>
               </div>
             </div>
 
             {/* Explained Items List */}
             {displayedDetails.length === 0 ? (
-              <div className="p-8 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-sm text-[#14532D] dark:text-[#86EFAC]">
-                Felicitări! Ați răspuns corect integral la toți cei 18 itemi.
+              <div className="p-8 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-[#14532D] dark:text-[#86EFAC]">
+                Felicitări! Ați răspuns corect integral la toți cei {TOTAL_ITEMS} itemi.
               </div>
             ) : (
               <div className="space-y-6">
@@ -442,7 +790,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                       key={item.id}
                       className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-5 sm:p-6 space-y-4"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-[#57534E] dark:text-[#B8B0A4]">
                           <span className="font-semibold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
                             Itemul {itemNumber}
@@ -473,13 +821,13 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                             {status === 'correct'
                               ? `Corect · ${formatPoints(points)} p`
                               : status === 'partial'
-                              ? `Punctaj parțial · ${formatPoints(points)} p`
+                              ? `Parțial · ${formatPoints(points)} p`
                               : `Greșit · 0 p`}
                           </span>
                         </div>
                       </div>
 
-                      <h4 className="text-[15px] sm:text-base font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB] text-justify">
+                      <h4 className="font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB] text-justify">
                         {item.question}
                       </h4>
 
@@ -501,7 +849,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                           return (
                             <div
                               key={idx}
-                              className={`flex items-start justify-between gap-3 px-3.5 py-2.5 text-sm rounded-md border ${rowStyle}`}
+                              className={`flex items-start justify-between gap-3 px-3.5 py-2.5 rounded-md border ${rowStyle}`}
                             >
                               <div className="flex items-baseline gap-2.5 min-w-0 flex-1">
                                 <span className="font-semibold shrink-0">
@@ -511,7 +859,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                                   {optText}
                                 </span>
                               </div>
-                              <span className="text-xs shrink-0 pt-0.5 font-medium">
+                              <span className="shrink-0 pt-0.5 font-medium">
                                 {isCorrectOpt && isSelectedOpt
                                   ? 'Corect · Ales'
                                   : isCorrectOpt
@@ -525,11 +873,11 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                         })}
                       </div>
 
-                      <div className="bg-[#F2EDE4] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-md p-4 space-y-1.5 text-sm">
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#57534E] dark:text-[#B8B0A4]">
+                      <div className="bg-[#F2EDE4] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-md p-4 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#57534E] dark:text-[#B8B0A4]">
                           <span>
                             <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
-                              Răspuns corect:
+                              Răspuns:
                             </strong>{' '}
                             {correctLetters}
                           </span>
@@ -551,9 +899,11 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
               </div>
             )}
           </div>
-        ) : (
-          /* Active Quiz Questions */
-          <div className="mt-6 space-y-6">
+        )}
+
+        {/* Active Quiz Questions (visible ONLY while running) */}
+        {quizStatus === 'running' && (
+          <div className="mt-6 space-y-6 pb-20">
             {quizItems.map((item, idx) => {
               const selected = answers[item.id] ?? [];
 
@@ -562,7 +912,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                   key={item.id}
                   className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-5 sm:p-6 space-y-4"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#57534E] dark:text-[#B8B0A4]">
+                  <div className="flex items-center justify-between gap-2 text-[#57534E] dark:text-[#B8B0A4]">
                     <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78] tabular-nums">
                       Itemul {String(idx + 1).padStart(2, '0')}
                     </span>
@@ -571,7 +921,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                     </span>
                   </div>
 
-                  <h3 className="text-[15px] sm:text-base font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB] text-justify">
+                  <h3 className="font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB] text-justify">
                     {item.question}
                   </h3>
 
@@ -588,7 +938,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                           type="button"
                           onClick={() => handleToggleOption(item.id, optIdx)}
                           aria-pressed={isSelected}
-                          className={`w-full flex items-start gap-3 px-4 py-3 rounded-md border text-sm transition-colors min-h-[44px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
+                          className={`w-full flex items-start gap-3 px-4 py-3 rounded-md border transition-colors min-h-[44px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] ${
                             isSelected
                               ? 'bg-[#7C1D26]/6 dark:bg-[#9E2A35]/20 border-[#7C1D26] dark:border-[#E06C78] text-[#1C1917] dark:text-[#F5F2EB]'
                               : 'bg-[#FBF9F5] dark:bg-[#25211D] border-[#DED7CA] dark:border-[#332D27] text-[#292524] dark:text-[#E7E2D8] hover:bg-[#F2EDE4]/70 dark:hover:bg-[#2F2A24]'
@@ -617,7 +967,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
 
                   {limitNoticeId === item.id && (
                     <p
-                      className="text-xs text-[#92400E] dark:text-[#FCD34D] text-justify"
+                      className="text-[#92400E] dark:text-[#FCD34D] text-justify"
                       role="status"
                     >
                       Puteți selecta cel mult 2 variante la un item. Debifați o variantă
@@ -628,18 +978,17 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
               );
             })}
 
-            {/* Bottom Submit Bar */}
-            <div className="pt-4 pb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-[#DED7CA] dark:border-[#332D27]">
-              <p className="text-sm text-[#57534E] dark:text-[#B8B0A4] tabular-nums">
-                Itemi completați: {answeredCount} din {TOTAL_ITEMS}
-              </p>
-
+            {/* Fixed bottom action button: "Punctaj explicat" */}
+            <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-4 py-2 rounded-lg bg-[#FBF9F5]/95 dark:bg-[#1D1A17]/95 border border-[#DED7CA] dark:border-[#332D27] shadow-lg">
+              <span className="text-[#57534E] dark:text-[#B8B0A4] tabular-nums whitespace-nowrap">
+                {summary.answeredTotal} / {TOTAL_ITEMS}
+              </span>
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="inline-flex items-center justify-center text-center px-6 py-3 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
+                className="inline-flex items-center justify-center text-center px-5 py-2 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors min-h-[40px] whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
               >
-                Finalizează
+                Punctaj explicat
               </button>
             </div>
           </div>
@@ -651,7 +1000,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
         />
       </main>
 
-      {/* Confirmation Warning Modal before abandoning ongoing test */}
+      {/* Confirmation Warning Modal before abandoning ongoing or paused test */}
       {showExitWarning && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
@@ -675,8 +1024,9 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                   Renunțare la sesiune
                 </h2>
                 <p className="leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
-                  Atenție! Evaluarea este în derulare. Dacă părăsiți pagina acum,
-                  răspunsurile bifate vor fi pierdute. Doriți să continuați?
+                  Atenție! Evaluarea nu s-a încheiat. Dacă părăsiți pagina acum,
+                  răspunsurile bifate și timpul rămas vor fi pierdute. Doriți să
+                  continuați?
                 </p>
               </div>
             </div>
