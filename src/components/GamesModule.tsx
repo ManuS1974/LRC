@@ -934,51 +934,62 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
                 </div>
               </section>
 
-              <div className="space-y-4">
-                <h3 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] border-b border-[#DED7CA] dark:border-[#332D27] pb-2">
-                  Explicații complete
-                </h3>
-                {abandonFeedback.rounds.map((r) => (
-                  <article
-                    key={r.id}
-                    className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-5 space-y-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
-                        Runda {r.index}
-                      </span>
-                      <span
-                        className={`font-semibold tabular-nums ${
-                          r.status === 'full'
-                            ? 'text-[#14532D] dark:text-[#6EE7B7]'
-                            : r.status === 'partial'
-                            ? 'text-[#92400E] dark:text-[#FCD34D]'
-                            : r.status === 'wrong'
-                            ? 'text-[#991B1B] dark:text-[#FCA5A5]'
-                            : 'text-[#57534E] dark:text-[#B8B0A4]'
-                        }`}
-                      >
-                        {r.status === 'full'
-                          ? `Corect · +${r.points} p`
-                          : r.status === 'partial'
-                          ? `Parțial · +${r.points} p`
-                          : r.status === 'wrong'
-                          ? 'Greșit · 0 p'
-                          : 'Neparcurs · 0 p'}
-                      </span>
-                    </div>
-                    <p className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] text-justify">
-                      {r.prompt}
-                    </p>
-                    <p className="text-[#14532D] dark:text-[#A7F3D0] text-justify">
-                      <strong>Formă corectă:</strong> {r.correctAnswer}
-                    </p>
-                    <p className="text-[#44403C] dark:text-[#D6CFC4] leading-relaxed text-justify">
-                      {r.explanation}
-                    </p>
-                  </article>
-                ))}
-              </div>
+              {(() => {
+                const answeredAbandonRounds = abandonFeedback.rounds.filter(
+                  (r) => r.status !== 'unanswered'
+                );
+                return (
+                  <div className="space-y-4">
+                    <h3 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] border-b border-[#DED7CA] dark:border-[#332D27] pb-2">
+                      Explicații (runde parcurse: {answeredAbandonRounds.length} /{' '}
+                      {abandonFeedback.rounds.length})
+                    </h3>
+                    {answeredAbandonRounds.length === 0 ? (
+                      <div className="p-6 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-[#57534E] dark:text-[#B8B0A4]">
+                        Nu ați parcurs încă nicio rundă. Răspunsurile și explicațiile
+                        celorlalte runde nu sunt afișate.
+                      </div>
+                    ) : (
+                      answeredAbandonRounds.map((r) => (
+                        <article
+                          key={r.id}
+                          className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-5 space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
+                              Runda {r.index}
+                            </span>
+                            <span
+                              className={`font-semibold tabular-nums ${
+                                r.status === 'full'
+                                  ? 'text-[#14532D] dark:text-[#6EE7B7]'
+                                  : r.status === 'partial'
+                                  ? 'text-[#92400E] dark:text-[#FCD34D]'
+                                  : 'text-[#991B1B] dark:text-[#FCA5A5]'
+                              }`}
+                            >
+                              {r.status === 'full'
+                                ? `Corect · +${r.points} p`
+                                : r.status === 'partial'
+                                ? `Parțial · +${r.points} p`
+                                : 'Greșit · 0 p'}
+                            </span>
+                          </div>
+                          <p className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] text-justify">
+                            {r.prompt}
+                          </p>
+                          <p className="text-[#14532D] dark:text-[#A7F3D0] text-justify">
+                            <strong>Formă corectă:</strong> {r.correctAnswer}
+                          </p>
+                          <p className="text-[#44403C] dark:text-[#D6CFC4] leading-relaxed text-justify">
+                            {r.explanation}
+                          </p>
+                        </article>
+                      ))
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           ) : !activeGame ? (
             !displayedMeta && (
@@ -1075,8 +1086,8 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
                 </h2>
                 <p className="leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
                   Atenție! Dacă renunțați acum, runda curentă se va încheia și vi se vor
-                  afișa imediat punctajul acumulat și explicațiile complete înainte de a
-                  merge spre lecții. Doriți să continuați?
+                  afișa punctajul acumulat și explicațiile rundelor parcurse până la
+                  ultimul pas. Doriți să continuați?
                 </p>
               </div>
             </div>

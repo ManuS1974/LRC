@@ -469,19 +469,26 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     onNavigate(dest);
   };
 
-  const pausedAnsweredDetails = useMemo(() => {
-    if (quizStatus !== 'paused') return [];
-    return summary.details.filter((d) => d.selected.length > 0);
-  }, [quizStatus, summary.details]);
+  const answeredDetails = useMemo(
+    () => summary.details.filter((d) => d.selected.length > 0),
+    [summary.details]
+  );
+
+  const answeredMistakesCount = useMemo(
+    () => answeredDetails.filter((d) => d.status !== 'correct').length,
+    [answeredDetails]
+  );
+
+  const pausedAnsweredDetails = quizStatus === 'paused' ? answeredDetails : [];
 
   const displayedDetails = useMemo(() => {
     if (quizStatus === 'paused') return pausedAnsweredDetails;
     if (!isFinished) return [];
     if (resultFilter === 'mistakes') {
-      return summary.details.filter((d) => d.status !== 'correct');
+      return answeredDetails.filter((d) => d.status !== 'correct');
     }
-    return summary.details;
-  }, [isFinished, pausedAnsweredDetails, quizStatus, resultFilter, summary.details]);
+    return answeredDetails;
+  }, [answeredDetails, isFinished, pausedAnsweredDetails, quizStatus, resultFilter]);
 
   const renderSummaryCard = (mode: 'paused' | 'submitted' | 'expired') => {
     const heading =
@@ -578,7 +585,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 onClick={handleSubmit}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[42px]"
               >
-                <span>Vezi toate explicațiile</span>
+                <span>Finalizează</span>
               </button>
               <button
                 type="button"
@@ -596,7 +603,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
           <div className="pt-4 border-t border-[#DED7CA] dark:border-[#332D27] flex flex-wrap items-center justify-between gap-3">
             <p className="text-[#44403C] dark:text-[#D6CFC4] text-justify flex-1 min-w-[220px]">
               Sesiunea a fost oprită. Consultați mai jos punctajul și explicațiile
-              complete înainte de a părăsi pagina.
+              itemilor rezolvați înainte de a părăsi pagina.
             </p>
             <button
               type="button"
@@ -764,16 +771,15 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 Răspunsuri explicate (itemi rezolvați: {pausedAnsweredDetails.length} / {TOTAL_ITEMS})
               </h3>
               <p className="text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
-                Feedbackul itemilor completați până la momentul opririi apare automat.
-                Explicațiile itemilor necompletați devin vizibile la finalizarea sau
-                abandonarea sesiunii.
+                Sunt afișate exclusiv explicațiile itemilor completați până la ultimul
+                pas. Răspunsurile celorlalți itemi nu sunt divulgate.
               </p>
             </div>
 
             {pausedAnsweredDetails.length === 0 ? (
               <div className="p-6 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-[#57534E] dark:text-[#B8B0A4]">
                 Nu ați bifat încă niciun item. Apăsați „Continuă” pentru a relua sau
-                „Vezi toate explicațiile” pentru bilanțul complet.
+                „Finalizează” pentru bilanț.
               </div>
             ) : (
               <div className="space-y-6">
@@ -912,43 +918,48 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DED7CA] dark:border-[#332D27] pb-4">
               <div className="min-w-0">
                 <h3 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Răspunsuri explicate
+                  Răspunsuri explicate (itemi rezolvați: {answeredDetails.length} / {TOTAL_ITEMS})
                 </h3>
                 <p className="text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
-                  Explicații conforme cu norma literară actuală și DOOM 3.
+                  Sunt afișate exclusiv explicațiile itemilor parcurși până la ultimul
+                  pas. Răspunsurile celorlalți itemi nu sunt divulgate.
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-[#F2EDE4] dark:bg-[#1D1A17] rounded-md border border-[#DED7CA] dark:border-[#332D27] self-start sm:self-auto shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setResultFilter('all')}
-                  className={`px-3 py-1.5 font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    resultFilter === 'all'
-                      ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
-                      : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
-                  }`}
-                >
-                  Toți (18)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setResultFilter('mistakes')}
-                  className={`px-3 py-1.5 font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    resultFilter === 'mistakes'
-                      ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
-                      : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
-                  }`}
-                >
-                  Greșeli ({summary.partialCount + summary.wrongCount})
-                </button>
-              </div>
+              {answeredDetails.length > 0 && (
+                <div className="flex items-center gap-1 p-1 bg-[#F2EDE4] dark:bg-[#1D1A17] rounded-md border border-[#DED7CA] dark:border-[#332D27] self-start sm:self-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setResultFilter('all')}
+                    className={`px-3 py-1.5 font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      resultFilter === 'all'
+                        ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
+                        : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
+                    }`}
+                  >
+                    Rezolvați ({answeredDetails.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultFilter('mistakes')}
+                    className={`px-3 py-1.5 font-medium rounded text-center transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      resultFilter === 'mistakes'
+                        ? 'bg-white dark:bg-[#2C2722] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
+                        : 'text-[#57534E] dark:text-[#B8B0A4] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
+                    }`}
+                  >
+                    Greșeli ({answeredMistakesCount})
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Explained Items List */}
             {displayedDetails.length === 0 ? (
-              <div className="p-8 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-[#14532D] dark:text-[#86EFAC]">
-                Felicitări! Ați răspuns corect integral la toți cei {TOTAL_ITEMS} itemi.
+              <div className="p-8 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-[#57534E] dark:text-[#B8B0A4]">
+                {answeredDetails.length === 0
+                  ? 'Nu ați bifat niciun item în această sesiune. Răspunsurile și explicațiile celorlalți itemi nu sunt afișate.'
+                  : 'Felicitări! Ați răspuns corect integral la toți itemii rezolvați.'}
               </div>
             ) : (
               <div className="space-y-6">
@@ -1207,8 +1218,8 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 </h2>
                 <p className="leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
                   Atenție! Evaluarea nu s-a încheiat. Dacă renunțați acum, se va opri
-                  sesiunea și vi se vor afișa imediat punctajul acumulat și explicațiile
-                  complete. Doriți să continuați?
+                  sesiunea și vi se vor afișa punctajul acumulat și explicațiile itemilor
+                  rezolvați până în acest moment. Doriți să continuați?
                 </p>
               </div>
             </div>
