@@ -287,6 +287,7 @@ export function App() {
       <QuizModule
         onBack={handleReturnHome}
         onNavigate={handleNavigate}
+        onExitToLessons={handleExitGamesToLessons}
         isDark={isDark}
         onSetDark={setIsDark}
       />

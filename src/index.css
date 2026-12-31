@@ -54,6 +54,29 @@
   }
 }
 
+/* Uniform font size for all letters and digits across the app, keeping colors and styles intact */
+html {
+  font-size: 16px;
+}
+
+body,
+body :where(
+  h1, h2, h3, h4, h5, h6,
+  p, span, a, button, li, ul, ol,
+  input, textarea, label, figcaption,
+  blockquote, strong, em, small, b, i,
+  td, th, dt, dd, div, section, article,
+  header, footer, nav, main
+) {
+  font-size: 1rem !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Preserve readable sizing for compact SVG chart labels */
+svg text {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
 .lrc-print-guard {
   display: none;
 }

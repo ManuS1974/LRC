@@ -530,9 +530,6 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
                     {displayedMeta.subtitle} · {displayedMeta.roundsPerSession} runde ·{' '}
                     {displayedMeta.roundsPerSession * displayedMeta.pointsPerRound} p max
                   </p>
-                  <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                    {displayedMeta.title}
-                  </h2>
                 </div>
                 {!activeGame && (
                   <button
@@ -687,19 +684,10 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
           )}
         </div>
 
-        {/* Centered "Înapoi la lecții" button at bottom */}
-        <div className="pt-8 flex justify-center">
-          <button
-            type="button"
-            onClick={handleRequestExitToLessons}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#1D1A17] hover:bg-[#E7DFD1] dark:hover:bg-[#28231F] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors min-h-[42px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78]"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Înapoi la lecții</span>
-          </button>
-        </div>
-
-        <ScrollNavControls showFloating={true} />
+        <ScrollNavControls
+          showFloating={true}
+          onGoToLessons={handleRequestExitToLessons}
+        />
       </main>
 
       {/* Confirmation Warning Modal before returning to lessons */}
@@ -721,14 +709,14 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
               <div className="space-y-1.5">
                 <h2
                   id="exit-games-warning-title"
-                  className="font-serif text-lg sm:text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
+                  className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
                 >
-                  Revenire la lecții cu resetarea scorului
+                  Părăsire rundă
                 </h2>
-                <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
-                  Atenție! Dacă părăsiți jocul pentru a reveni la lecții, punctajul
-                  curent se va pierde, iar performanța prezentă va fi resetată, astfel
-                  încât rezultatul să rămână strict individual. Doriți să continuați?
+                <p className="leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                  Atenție! Dacă părăsiți această pagină pentru a merge spre lecții,
+                  punctajul curent se va pierde, iar performanța prezentă va fi resetată.
+                  Doriți să continuați?
                 </p>
               </div>
             </div>
@@ -737,16 +725,16 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setShowExitWarning(false)}
-                className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[40px]"
+                className="px-4 py-2 font-semibold text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[40px]"
               >
-                Rămân în joc
+                Rămân
               </button>
               <button
                 type="button"
                 onClick={handleConfirmExitToLessons}
-                className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[40px]"
+                className="px-4 py-2 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[40px]"
               >
-                Înapoi la lecții (resetează)
+                Renunț
               </button>
             </div>
           </div>
@@ -801,7 +789,7 @@ const GameSummaryCard: React.FC<{
 
       <div className="space-y-2">
         <p className="text-xs uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
-          Ultima performanță salvată · {title}
+          Rezultat final
         </p>
         <p className="font-serif text-4xl sm:text-5xl font-semibold text-[#7C1D26] dark:text-[#E06C78] tabular-nums">
           {score}{' '}
@@ -821,7 +809,7 @@ const GameSummaryCard: React.FC<{
         </span>
         <span aria-hidden="true">·</span>
         <span>
-          Punctaj parțial:{' '}
+          Parțiale:{' '}
           <strong className="text-[#92400E] dark:text-[#FCD34D]">{partialCount}</strong>
         </span>
         <span aria-hidden="true">·</span>
@@ -837,13 +825,6 @@ const GameSummaryCard: React.FC<{
         <span>
           Serie max: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{bestStreak}</strong>
         </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          Record:{' '}
-          <strong className="text-[#7C1D26] dark:text-[#E06C78]">
-            {Math.max(bestScore, score)} / {maxScore} p
-          </strong>
-        </span>
       </div>
 
       <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
@@ -854,21 +835,6 @@ const GameSummaryCard: React.FC<{
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Revizuiește explicațiile</span>
-        </button>
-        <button
-          type="button"
-          onClick={onReplay}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
-        >
-          <RefreshCw className="w-4 h-4" />
-          <span>Joacă din nou</span>
-        </button>
-        <button
-          type="button"
-          onClick={onMenu}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer"
-        >
-          <span>Alege alt joc</span>
         </button>
       </div>
     </section>
@@ -1097,36 +1063,22 @@ const SurgeonGame: React.FC<{
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
-        <div>
-          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            {meta.title}
-          </h2>
-          {lastPerformance && (
-            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
-              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
-              Record: {bestScore} p
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
-          <span>
-            Cazul {session.index + 1} / {rounds.length}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {session.score} p
-          </span>
-          {session.streak >= 2 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-[#14532D] dark:text-[#6EE7B7] font-medium">
-                Serie {session.streak}x
-              </span>
-            </>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
+        <span>
+          Cazul {session.index + 1} / {rounds.length}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
+          {session.score} p
+        </span>
+        {session.streak >= 2 && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="text-[#14532D] dark:text-[#6EE7B7] font-medium">
+              Serie {session.streak}x
+            </span>
+          </>
+        )}
       </div>
 
       {/* Operating Table Card */}
@@ -1157,7 +1109,7 @@ const SurgeonGame: React.FC<{
 
         {rs.hintActive && (
           <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
-            <strong>Indiciu (-5 p):</strong> {current.hint}
+            <strong>Sfat:</strong> {current.hint}
           </div>
         )}
 
@@ -1554,28 +1506,14 @@ const ComicPearlsGame: React.FC<{
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
-        <div>
-          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            {meta.title}
-          </h2>
-          {lastPerformance && (
-            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
-              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
-              Record: {bestScore} p
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
-          <span>
-            Enunțul {session.index + 1} / {rounds.length}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {session.score} p
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
+        <span>
+          Enunțul {session.index + 1} / {rounds.length}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
+          {session.score} p
+        </span>
       </div>
 
       <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
@@ -1602,7 +1540,7 @@ const ComicPearlsGame: React.FC<{
 
         {rs.hintActive && (
           <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
-            <strong>Indiciu (-5 p):</strong> {current.hint}
+            <strong>Sfat:</strong> {current.hint}
           </div>
         )}
 
@@ -1968,28 +1906,14 @@ const AlchemistGame: React.FC<{
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
-        <div>
-          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            {meta.title}
-          </h2>
-          {lastPerformance && (
-            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
-              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
-              Record: {bestScore} p
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
-          <span>
-            Runda {session.index + 1} / {rounds.length}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {session.score} p
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
+        <span>
+          Runda {session.index + 1} / {rounds.length}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
+          {session.score} p
+        </span>
       </div>
 
       <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
@@ -2012,7 +1936,7 @@ const AlchemistGame: React.FC<{
 
         {rs.hintActive && (
           <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
-            <strong>Indiciu (-5 p):</strong> {current.hint}
+            <strong>Sfat:</strong> {current.hint}
           </div>
         )}
 
@@ -2383,28 +2307,14 @@ const CultismGame: React.FC<{
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#DED7CA] dark:border-[#332D27]">
-        <div>
-          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            {meta.title}
-          </h2>
-          {lastPerformance && (
-            <p className="text-xs text-[#78716C] dark:text-[#A39A8E] mt-0.5 tabular-nums">
-              Ultima performanță: {lastPerformance.score} / {lastPerformance.maxScore} p ·
-              Record: {bestScore} p
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
-          <span>
-            Replica {session.index + 1} / {rounds.length}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
-            {session.score} p
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3 pb-3 border-b border-[#DED7CA] dark:border-[#332D27] text-sm tabular-nums text-[#57534E] dark:text-[#B8B0A4]">
+        <span>
+          Replica {session.index + 1} / {rounds.length}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="font-semibold text-[#7C1D26] dark:text-[#E06C78]">
+          {session.score} p
+        </span>
       </div>
 
       <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
@@ -2430,7 +2340,7 @@ const CultismGame: React.FC<{
 
         {rs.hintActive && (
           <div className="p-3.5 rounded-md bg-[#FEF3C7]/60 dark:bg-[#78350F]/25 border border-[#F59E0B]/40 text-xs sm:text-sm text-[#78350F] dark:text-[#FDE68A] text-justify leading-relaxed">
-            <strong>Indiciu (-4 p):</strong> {current.hint}
+            <strong>Sfat:</strong> {current.hint}
           </div>
         )}
 

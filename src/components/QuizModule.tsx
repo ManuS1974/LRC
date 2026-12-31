@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   CheckCircle2,
   RefreshCw,
@@ -15,6 +16,7 @@ import { MainNavGrid, MainSection } from './MainNavGrid';
 interface QuizModuleProps {
   onBack: () => void;
   onNavigate: (dest: Exclude<MainSection, 'home'>) => void;
+  onExitToLessons: () => void;
   isDark: boolean;
   onSetDark: (dark: boolean) => void;
 }
@@ -143,6 +145,7 @@ function jumpToElement(el: HTMLElement | null) {
 export const QuizModule: React.FC<QuizModuleProps> = ({
   onBack,
   onNavigate,
+  onExitToLessons,
   isDark,
   onSetDark,
 }) => {
@@ -160,6 +163,10 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [limitNoticeId, setLimitNoticeId] = useState<string | null>(null);
   const [resultFilter, setResultFilter] = useState<'all' | 'mistakes'>('all');
+  const [showExitWarning, setShowExitWarning] = useState(false);
+  const [pendingDestination, setPendingDestination] = useState<
+    'lessons' | Exclude<MainSection, 'home'> | null
+  >(null);
 
   useEffect(() => {
     const id = window.setTimeout(() => jumpToElement(quizContentRef.current), 30);
@@ -250,9 +257,37 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
   };
 
+  const handleRequestExitToLessons = () => {
+    if (!submitted) {
+      setPendingDestination('lessons');
+      setShowExitWarning(true);
+    } else {
+      onExitToLessons();
+    }
+  };
+
+  const handleConfirmExit = () => {
+    const dest = pendingDestination;
+    setAnswers({});
+    setSubmitted(false);
+    setLimitNoticeId(null);
+    setShowExitWarning(false);
+    setPendingDestination(null);
+    if (dest && dest !== 'lessons') {
+      onNavigate(dest);
+    } else {
+      onExitToLessons();
+    }
+  };
+
   const handleNavClick = (dest: Exclude<MainSection, 'home'>) => {
     if (dest === 'quiz') {
       window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+      return;
+    }
+    if (!submitted) {
+      setPendingDestination(dest);
+      setShowExitWarning(true);
       return;
     }
     onNavigate(dest);
@@ -329,15 +364,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                     </span>
                   </p>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleRegenerate}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors whitespace-nowrap shrink-0 min-h-[42px] cursor-pointer"
-                >
-                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                  <span>Alt test</span>
-                </button>
               </div>
 
               <div className="pt-5 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm text-[#44403C] dark:text-[#D6CFC4] tabular-nums">
@@ -613,14 +639,70 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 onClick={handleSubmit}
                 className="inline-flex items-center justify-center text-center px-6 py-3 text-sm font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C1D26] dark:focus-visible:outline-[#E06C78] cursor-pointer"
               >
-                Finalizează testul și afișează punctajul
+                Finalizează
               </button>
             </div>
           </div>
         )}
 
-        <ScrollNavControls showFloating={true} />
+        <ScrollNavControls
+          showFloating={true}
+          onGoToLessons={handleRequestExitToLessons}
+        />
       </main>
+
+      {/* Confirmation Warning Modal before abandoning ongoing test */}
+      {showExitWarning && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-quiz-warning-title"
+        >
+          <div className="w-full max-w-md bg-[#FBF9F5] dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#FEF3C7] dark:bg-[#78350F]/40 border border-[#F59E0B]/40 flex items-center justify-center shrink-0">
+                <AlertTriangle
+                  className="w-5 h-5 text-[#B45309] dark:text-[#FCD34D]"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <h2
+                  id="exit-quiz-warning-title"
+                  className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
+                >
+                  Renunțare la sesiune
+                </h2>
+                <p className="leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
+                  Atenție! Evaluarea este în derulare. Dacă părăsiți pagina acum,
+                  răspunsurile bifate vor fi pierdute. Doriți să continuați?
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExitWarning(false);
+                  setPendingDestination(null);
+                }}
+                className="px-4 py-2 font-semibold text-[#1C1917] dark:text-[#F5F2EB] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[40px]"
+              >
+                Rămân
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmExit}
+                className="px-4 py-2 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[40px]"
+              >
+                Renunț
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
