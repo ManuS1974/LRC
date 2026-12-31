@@ -147,6 +147,167 @@ function clearAllActiveSessions() {
   writeStorageJson(STORAGE_SESSIONS_KEY, {});
 }
 
+interface AbandonRoundExplanation {
+  id: string;
+  index: number;
+  prompt: string;
+  correctAnswer: string;
+  explanation: string;
+  status: 'full' | 'partial' | 'wrong' | 'unanswered';
+  points: number;
+}
+
+interface AbandonFeedbackReport {
+  gameId: GameId;
+  gameTitle: string;
+  score: number;
+  maxScore: number;
+  correctCount: number;
+  partialCount: number;
+  wrongCount: number;
+  unansweredCount: number;
+  hintsUsed: number;
+  rounds: AbandonRoundExplanation[];
+}
+
+function buildAbandonFeedbackReport(
+  gameId: GameId,
+  session: AnySavedSession
+): AbandonFeedbackReport {
+  const meta = GAMES_CATALOG.find((g) => g.id === gameId) ?? GAMES_CATALOG[0];
+  let wrongCount = 0;
+  let unansweredCount = 0;
+  const roundItems: AbandonRoundExplanation[] = [];
+
+  if (gameId === 'surgeon') {
+    const s = session as SavedSurgeonSession;
+    const mapped = s.roundIds
+      .map((id) => SURGEON_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is SurgeonRound => Boolean(r));
+    const list = mapped.length === 6 ? mapped : SURGEON_ROUNDS.slice(0, 6);
+    list.forEach((r, idx) => {
+      const rs = s.roundStates?.[idx];
+      let status: AbandonRoundExplanation['status'] = 'unanswered';
+      let points = 0;
+      if (rs?.checked && rs.evalStatus) {
+        status = rs.evalStatus;
+        points = rs.roundPoints;
+        if (status === 'wrong') wrongCount += 1;
+      } else {
+        unansweredCount += 1;
+      }
+      roundItems.push({
+        id: r.id,
+        index: idx + 1,
+        prompt: r.tokens.join(' '),
+        correctAnswer: r.healthyResult,
+        explanation: `${r.categoryLabel}: ${r.funnyDiagnosis}`,
+        status,
+        points,
+      });
+    });
+  } else if (gameId === 'pearls') {
+    const s = session as SavedPearlsSession;
+    const mapped = s.roundIds
+      .map((id) => COMIC_PEARL_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is ComicPearlRound => Boolean(r));
+    const list = mapped.length === 7 ? mapped : COMIC_PEARL_ROUNDS.slice(0, 7);
+    list.forEach((r, idx) => {
+      const rs = s.roundStates?.[idx];
+      let status: AbandonRoundExplanation['status'] = 'unanswered';
+      let points = 0;
+      if (rs?.phase === 'result' && rs.roundOutcome) {
+        status = rs.roundOutcome;
+        points = rs.roundPoints;
+        if (status === 'wrong') wrongCount += 1;
+      } else {
+        unansweredCount += 1;
+      }
+      const correctAnswer =
+        r.isComicPearl && r.choices && r.correctChoiceIdx !== undefined
+          ? r.choices[r.correctChoiceIdx]
+          : 'Exprimare firească (fără eroare)';
+      roundItems.push({
+        id: r.id,
+        index: idx + 1,
+        prompt: `„${r.headline}”`,
+        correctAnswer,
+        explanation: r.explanation,
+        status,
+        points,
+      });
+    });
+  } else if (gameId === 'alchemist') {
+    const s = session as SavedAlchemistSession;
+    const mapped = s.roundIds
+      .map((id) => ALCHEMIST_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is AlchemistRound => Boolean(r));
+    const list = mapped.length === 7 ? mapped : ALCHEMIST_ROUNDS.slice(0, 7);
+    list.forEach((r, idx) => {
+      const rs = s.roundStates?.[idx];
+      let status: AbandonRoundExplanation['status'] = 'unanswered';
+      let points = 0;
+      if (rs && rs.picked !== null) {
+        const ok = rs.picked === r.correctIndex;
+        status = ok ? (rs.hintActive ? 'partial' : 'full') : 'wrong';
+        points = rs.roundPoints;
+        if (status === 'wrong') wrongCount += 1;
+      } else {
+        unansweredCount += 1;
+      }
+      roundItems.push({
+        id: r.id,
+        index: idx + 1,
+        prompt: `${r.sentenceBefore}...${r.sentenceAfter}`,
+        correctAnswer: `${r.sentenceBefore}${r.options[r.correctIndex]}${r.sentenceAfter}`,
+        explanation: r.correctNote,
+        status,
+        points,
+      });
+    });
+  } else {
+    const s = session as SavedCultismSession;
+    const mapped = s.roundIds
+      .map((id) => CULTISM_ROUNDS.find((r) => r.id === id))
+      .filter((r): r is CultismRound => Boolean(r));
+    const list = mapped.length === 6 ? mapped : CULTISM_ROUNDS.slice(0, 6);
+    list.forEach((r, idx) => {
+      const rs = s.roundStates?.[idx];
+      let status: AbandonRoundExplanation['status'] = 'unanswered';
+      let points = 0;
+      if (rs && rs.roundOutcome) {
+        status = rs.roundOutcome;
+        points = rs.roundPoints;
+        if (status === 'wrong') wrongCount += 1;
+      } else {
+        unansweredCount += 1;
+      }
+      roundItems.push({
+        id: r.id,
+        index: idx + 1,
+        prompt: `„${r.pompousSentence}”`,
+        correctAnswer: r.options[r.correctIndex],
+        explanation: r.explanation,
+        status,
+        points,
+      });
+    });
+  }
+
+  return {
+    gameId,
+    gameTitle: meta.title,
+    score: session.score,
+    maxScore: roundItems.length * meta.pointsPerRound,
+    correctCount: session.correctCount,
+    partialCount: session.partialCount,
+    wrongCount,
+    unansweredCount,
+    hintsUsed: session.hintsUsed,
+    rounds: roundItems,
+  };
+}
+
 interface GamesModuleProps {
   onBack: () => void;
   onExitToLessons: () => void;
@@ -321,6 +482,9 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
   const [previewGameId, setPreviewGameId] = useState<GameId | null>(null);
   const [restartTokens, setRestartTokens] = useState<Partial<Record<GameId, number>>>({});
   const [showExitWarning, setShowExitWarning] = useState(false);
+  const [abandonFeedback, setAbandonFeedback] = useState<AbandonFeedbackReport | null>(
+    null
+  );
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
   const [bestScores, setBestScores] = useState<Record<string, number>>(() =>
     readStorageJson<Record<string, number>>(STORAGE_RECORDS_KEY, {})
@@ -359,6 +523,7 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
 
   const handleClickGameBox = (gameId: GameId) => {
     refreshSavedSessions();
+    setAbandonFeedback(null);
     if (activeGame === gameId) {
       setPreviewGameId(gameId);
       window.setTimeout(() => jumpToElement(previewRef.current), 20);
@@ -372,6 +537,7 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
   };
 
   const handleStartOrRestart = (gameId: GameId) => {
+    setAbandonFeedback(null);
     if (activeGame === gameId) {
       // Restart current game fresh
       persistSavedSession(gameId, null);
@@ -425,11 +591,33 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
   };
 
   const handleConfirmExitToLessons = () => {
-    // Reset present session score & active game progress so returning to lessons alters nothing fraudulently
-    if (activeGame) {
+    const freshSessions = readStorageJson<Partial<Record<GameId, AnySavedSession>>>(
+      STORAGE_SESSIONS_KEY,
+      {}
+    );
+    const targetGameId: GameId | null =
+      activeGame && freshSessions[activeGame]
+        ? activeGame
+        : (['surgeon', 'pearls', 'alchemist', 'cultisms'] as GameId[]).find((id) => {
+            const s = freshSessions[id];
+            return (
+              Boolean(s) &&
+              !s?.done &&
+              ((s?.index ?? 0) > 0 || (s?.score ?? 0) > 0 || (s?.hintsUsed ?? 0) > 0)
+            );
+          }) ?? null;
+
+    const targetSession = targetGameId ? freshSessions[targetGameId] : null;
+    const report =
+      targetGameId && targetSession
+        ? buildAbandonFeedbackReport(targetGameId, targetSession)
+        : null;
+
+    // Reset active game progress while displaying full partial/total score & explanations before leaving
+    if (targetGameId) {
       setLastScores((prev) => {
         const updated = { ...prev };
-        delete updated[activeGame];
+        delete updated[targetGameId];
         writeStorageJson(STORAGE_LAST_KEY, updated);
         return updated;
       });
@@ -439,7 +627,13 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
     setPreviewGameId(null);
     setShowExitWarning(false);
     onChangeActiveGame(null);
-    onExitToLessons();
+
+    if (report) {
+      setAbandonFeedback(report);
+      window.setTimeout(() => jumpToElement(activeAreaRef.current), 30);
+    } else {
+      onExitToLessons();
+    }
   };
 
   const displayedGameId = activeGame ?? previewGameId;
@@ -620,9 +814,113 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
           )}
         </div>
 
-        {/* Active Game Area or Prompt */}
+        {/* Active Game Area, Abandon Feedback Report, or Prompt */}
         <div ref={activeAreaRef} className="scroll-mt-16 flex-1">
-          {!activeGame ? (
+          {abandonFeedback && !activeGame ? (
+            <div className="max-w-3xl mx-auto space-y-6">
+              <section className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-6 sm:p-8 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-[#EBE5DA] dark:border-[#2C2722]">
+                  <div>
+                    <p className="uppercase tracking-widest text-[#78716C] dark:text-[#A39A8E]">
+                      Bilanț la oprire · {abandonFeedback.gameTitle}
+                    </p>
+                    <p className="font-serif font-semibold text-[#7C1D26] dark:text-[#E06C78] mt-1 tabular-nums">
+                      {abandonFeedback.score} / {abandonFeedback.maxScore} puncte
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAbandonFeedback(null);
+                      onExitToLessons();
+                    }}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap self-start sm:self-auto"
+                  >
+                    <span>Continuă spre lecții</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[#44403C] dark:text-[#D6CFC4] tabular-nums">
+                  <span>
+                    Corecte integral:{' '}
+                    <strong className="text-[#14532D] dark:text-[#6EE7B7]">
+                      {abandonFeedback.correctCount}
+                    </strong>
+                  </span>
+                  <span>
+                    Parțiale:{' '}
+                    <strong className="text-[#92400E] dark:text-[#FCD34D]">
+                      {abandonFeedback.partialCount}
+                    </strong>
+                  </span>
+                  <span>
+                    Greșite:{' '}
+                    <strong className="text-[#991B1B] dark:text-[#FCA5A5]">
+                      {abandonFeedback.wrongCount}
+                    </strong>
+                  </span>
+                  <span>
+                    Neparcurse:{' '}
+                    <strong className="text-[#57534E] dark:text-[#B8B0A4]">
+                      {abandonFeedback.unansweredCount}
+                    </strong>
+                  </span>
+                  <span>
+                    Indicii folosite:{' '}
+                    <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
+                      {abandonFeedback.hintsUsed}
+                    </strong>
+                  </span>
+                </div>
+              </section>
+
+              <div className="space-y-4">
+                <h3 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] border-b border-[#DED7CA] dark:border-[#332D27] pb-2">
+                  Explicații complete
+                </h3>
+                {abandonFeedback.rounds.map((r) => (
+                  <article
+                    key={r.id}
+                    className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-5 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
+                        Runda {r.index}
+                      </span>
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          r.status === 'full'
+                            ? 'text-[#14532D] dark:text-[#6EE7B7]'
+                            : r.status === 'partial'
+                            ? 'text-[#92400E] dark:text-[#FCD34D]'
+                            : r.status === 'wrong'
+                            ? 'text-[#991B1B] dark:text-[#FCA5A5]'
+                            : 'text-[#57534E] dark:text-[#B8B0A4]'
+                        }`}
+                      >
+                        {r.status === 'full'
+                          ? `Corect · +${r.points} p`
+                          : r.status === 'partial'
+                          ? `Parțial · +${r.points} p`
+                          : r.status === 'wrong'
+                          ? 'Greșit · 0 p'
+                          : 'Neparcurs · 0 p'}
+                      </span>
+                    </div>
+                    <p className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB] text-justify">
+                      {r.prompt}
+                    </p>
+                    <p className="text-[#14532D] dark:text-[#A7F3D0] text-justify">
+                      <strong>Formă corectă:</strong> {r.correctAnswer}
+                    </p>
+                    <p className="text-[#44403C] dark:text-[#D6CFC4] leading-relaxed text-justify">
+                      {r.explanation}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : !activeGame ? (
             !displayedMeta && (
               <div className="py-10 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg px-6">
                 <Gamepad2
@@ -714,9 +1012,9 @@ export const GamesModule: React.FC<GamesModuleProps> = ({
                   Părăsire rundă
                 </h2>
                 <p className="leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
-                  Atenție! Dacă părăsiți această pagină pentru a merge spre lecții,
-                  punctajul curent se va pierde, iar performanța prezentă va fi resetată.
-                  Doriți să continuați?
+                  Atenție! Dacă renunțați acum, runda curentă se va încheia și vi se vor
+                  afișa imediat punctajul acumulat și explicațiile complete înainte de a
+                  merge spre lecții. Doriți să continuați?
                 </p>
               </div>
             </div>

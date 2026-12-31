@@ -313,6 +313,9 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const [pendingDestination, setPendingDestination] = useState<
     'lessons' | Exclude<MainSection, 'home'> | null
   >(null);
+  const [postFeedbackExitTarget, setPostFeedbackExitTarget] = useState<
+    'lessons' | Exclude<MainSection, 'home'> | null
+  >(null);
 
   useEffect(() => {
     const id = window.setTimeout(() => jumpToElement(quizContentRef.current), 30);
@@ -324,20 +327,21 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     if (quizStatus !== 'running') return;
 
     const timerId = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timerId);
-          setQuizStatus('expired');
-          setLimitNoticeId(null);
-          window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setRemainingSeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
 
     return () => window.clearInterval(timerId);
   }, [quizStatus]);
+
+  // Finalizare automată la expirarea timpului
+  useEffect(() => {
+    if (quizStatus !== 'running' || remainingSeconds > 0) return;
+
+    setQuizStatus('expired');
+    setLimitNoticeId(null);
+    const scrollId = window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+    return () => window.clearTimeout(scrollId);
+  }, [quizStatus, remainingSeconds]);
 
   const summary = useMemo(
     () => computeQuizSummary(quizItems, answers),
@@ -371,25 +375,28 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const handleToggleOption = (itemId: string, optionIdx: number) => {
     if (quizStatus !== 'running') return;
 
-    setAnswers((prev) => {
-      const current = prev[itemId] ?? [];
-      if (current.includes(optionIdx)) {
-        setLimitNoticeId(null);
-        return {
-          ...prev,
-          [itemId]: current.filter((idx) => idx !== optionIdx),
-        };
-      }
-
-      if (current.length >= 2) {
-        setLimitNoticeId(itemId);
-        return prev;
-      }
-
+    const current = answers[itemId] ?? [];
+    if (current.includes(optionIdx)) {
       setLimitNoticeId(null);
+      setAnswers((prev) => ({
+        ...prev,
+        [itemId]: (prev[itemId] ?? []).filter((idx) => idx !== optionIdx),
+      }));
+      return;
+    }
+
+    if (current.length >= 2) {
+      setLimitNoticeId(itemId);
+      return;
+    }
+
+    setLimitNoticeId(null);
+    setAnswers((prev) => {
+      const prevList = prev[itemId] ?? [];
+      if (prevList.includes(optionIdx) || prevList.length >= 2) return prev;
       return {
         ...prev,
-        [itemId]: [...current, optionIdx].sort((a, b) => a - b),
+        [itemId]: [...prevList, optionIdx].sort((a, b) => a - b),
       };
     });
   };
@@ -409,6 +416,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     setQuizStatus('ready');
     setLimitNoticeId(null);
     setResultFilter('all');
+    setPostFeedbackExitTarget(null);
     window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
   };
 
@@ -428,15 +436,21 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   };
 
   const handleConfirmExit = () => {
-    const dest = pendingDestination;
-    setAnswers({});
-    setLimitNoticeId(null);
+    const dest = pendingDestination ?? 'lessons';
     setShowExitWarning(false);
     setPendingDestination(null);
-    setQuizStatus('ready');
-    setRemainingSeconds(timeLimitSeconds);
-    if (dest && dest !== 'lessons') {
-      onNavigate(dest);
+    setLimitNoticeId(null);
+    setResultFilter('all');
+    setPostFeedbackExitTarget(dest);
+    setQuizStatus('submitted');
+    window.setTimeout(() => jumpToElement(quizContentRef.current), 20);
+  };
+
+  const handleProceedAfterFeedback = () => {
+    const target = postFeedbackExitTarget;
+    setPostFeedbackExitTarget(null);
+    if (target && target !== 'lessons') {
+      onNavigate(target);
     } else {
       onExitToLessons();
     }
@@ -455,13 +469,19 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     onNavigate(dest);
   };
 
+  const pausedAnsweredDetails = useMemo(() => {
+    if (quizStatus !== 'paused') return [];
+    return summary.details.filter((d) => d.selected.length > 0);
+  }, [quizStatus, summary.details]);
+
   const displayedDetails = useMemo(() => {
+    if (quizStatus === 'paused') return pausedAnsweredDetails;
     if (!isFinished) return [];
     if (resultFilter === 'mistakes') {
       return summary.details.filter((d) => d.status !== 'correct');
     }
     return summary.details;
-  }, [isFinished, resultFilter, summary.details]);
+  }, [isFinished, pausedAnsweredDetails, quizStatus, resultFilter, summary.details]);
 
   const renderSummaryCard = (mode: 'paused' | 'submitted' | 'expired') => {
     const heading =
@@ -558,7 +578,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 onClick={handleSubmit}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 font-semibold text-[#7C1D26] dark:text-[#F09BA3] bg-[#F2EDE4] dark:bg-[#25211D] hover:bg-[#E7DFD1] dark:hover:bg-[#2F2A24] border border-[#D6CEBE] dark:border-[#332D27] rounded-md transition-colors cursor-pointer min-h-[42px]"
               >
-                <span>Punctaj explicat</span>
+                <span>Vezi toate explicațiile</span>
               </button>
               <button
                 type="button"
@@ -569,6 +589,26 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 <span>Continuă</span>
               </button>
             </div>
+          </div>
+        )}
+
+        {mode === 'submitted' && postFeedbackExitTarget && (
+          <div className="pt-4 border-t border-[#DED7CA] dark:border-[#332D27] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[#44403C] dark:text-[#D6CFC4] text-justify flex-1 min-w-[220px]">
+              Sesiunea a fost oprită. Consultați mai jos punctajul și explicațiile
+              complete înainte de a părăsi pagina.
+            </p>
+            <button
+              type="button"
+              onClick={handleProceedAfterFeedback}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 font-semibold text-white bg-[#7C1D26] dark:bg-[#9E2A35] hover:bg-[#64151D] dark:hover:bg-[#85222C] rounded-md transition-colors cursor-pointer min-h-[42px] whitespace-nowrap"
+            >
+              <span>
+                {postFeedbackExitTarget === 'lessons'
+                  ? 'Continuă spre lecții'
+                  : 'Continuă spre secțiune'}
+              </span>
+            </button>
           </div>
         )}
       </section>
@@ -585,10 +625,10 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
         hideSearchAndDoom={true}
       />
 
-      {/* Floating Timer & Stop during running test (turns red in last 3 minutes) */}
+      {/* Floating Timer: ONLY digits and stop icon (turns red in last 3 minutes) */}
       {quizStatus === 'running' && (
         <div
-          className={`fixed top-16 right-2 sm:right-4 z-30 inline-flex items-center gap-2.5 px-3 py-2 rounded-md border shadow-md transition-colors tabular-nums ${
+          className={`fixed top-16 right-2 sm:right-4 z-30 inline-flex items-center gap-2 px-3 py-2 rounded-md border shadow-md transition-colors tabular-nums ${
             isLastThreeMinutes
               ? 'bg-[#B91C1C] dark:bg-[#DC2626] border-[#7F1D1D] dark:border-[#FCA5A5] text-white'
               : 'bg-white/95 dark:bg-[#1D1A17]/95 border-[#D6CEBE] dark:border-[#332D27] text-[#1C1917] dark:text-[#F5F2EB]'
@@ -596,12 +636,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
           role="timer"
           aria-live="off"
         >
-          <Clock
-            className={`w-4 h-4 shrink-0 ${
-              isLastThreeMinutes ? 'text-white' : 'text-[#7C1D26] dark:text-[#E06C78]'
-            }`}
-            aria-hidden="true"
-          />
           <span className="font-semibold tracking-wide">
             {formatTimer(remainingSeconds)}
           </span>
@@ -609,14 +643,14 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
             type="button"
             onClick={handleStopQuiz}
             aria-label="Stop"
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold transition-colors cursor-pointer ${
+            title="Stop"
+            className={`inline-flex items-center justify-center p-1.5 rounded border transition-colors cursor-pointer ${
               isLastThreeMinutes
                 ? 'bg-white text-[#991B1B] border-white hover:bg-[#FEF2F2]'
                 : 'bg-[#7C1D26] dark:bg-[#9E2A35] text-white border-[#64151D] dark:border-[#B23B46] hover:bg-[#64151D] dark:hover:bg-[#85222C]'
             }`}
           >
             <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-            <span>Stop</span>
           </button>
         </div>
       )}
@@ -720,9 +754,153 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
           </section>
         )}
 
-        {/* Paused Intermediate Summary Card */}
+        {/* Paused Intermediate Summary & Automatic Feedback */}
         {quizStatus === 'paused' && (
-          <div className="mt-6">{renderSummaryCard('paused')}</div>
+          <div className="mt-6 space-y-8">
+            {renderSummaryCard('paused')}
+
+            <div className="border-b border-[#DED7CA] dark:border-[#332D27] pb-4">
+              <h3 className="font-serif font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                Răspunsuri explicate (itemi rezolvați: {pausedAnsweredDetails.length} / {TOTAL_ITEMS})
+              </h3>
+              <p className="text-[#57534E] dark:text-[#B8B0A4] mt-1 text-justify">
+                Feedbackul itemilor completați până la momentul opririi apare automat.
+                Explicațiile itemilor necompletați devin vizibile la finalizarea sau
+                abandonarea sesiunii.
+              </p>
+            </div>
+
+            {pausedAnsweredDetails.length === 0 ? (
+              <div className="p-6 text-center bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg text-[#57534E] dark:text-[#B8B0A4]">
+                Nu ați bifat încă niciun item. Apăsați „Continuă” pentru a relua sau
+                „Vezi toate explicațiile” pentru bilanțul complet.
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {pausedAnsweredDetails.map(({ item, selected, points, status }) => {
+                  const itemNumber =
+                    quizItems.findIndex((q) => q.id === item.id) + 1;
+                  const correctLetters = item.correctIndices
+                    .map((idx) => `${OPTION_LETTERS[idx]})`)
+                    .join(' și ');
+                  const userLetters = selected
+                    .map((idx) => `${OPTION_LETTERS[idx]})`)
+                    .join(', ');
+
+                  return (
+                    <article
+                      key={item.id}
+                      className="bg-white dark:bg-[#1D1A17] border border-[#DED7CA] dark:border-[#332D27] rounded-lg p-5 sm:p-6 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-[#57534E] dark:text-[#B8B0A4]">
+                          <span className="font-semibold text-[#1C1917] dark:text-[#F5F2EB] tabular-nums">
+                            Itemul {itemNumber}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.category}</span>
+                        </div>
+
+                        <div
+                          className={`inline-flex items-center gap-1.5 font-semibold tabular-nums ${
+                            status === 'correct'
+                              ? 'text-[#14532D] dark:text-[#6EE7B7]'
+                              : status === 'partial'
+                              ? 'text-[#92400E] dark:text-[#FCD34D]'
+                              : 'text-[#991B1B] dark:text-[#FCA5A5]'
+                          }`}
+                        >
+                          {status === 'correct' && (
+                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                          )}
+                          {status === 'partial' && (
+                            <AlertCircle className="w-4 h-4" aria-hidden="true" />
+                          )}
+                          {status === 'wrong' && (
+                            <XCircle className="w-4 h-4" aria-hidden="true" />
+                          )}
+                          <span>
+                            {status === 'correct'
+                              ? `Corect · ${formatPoints(points)} p`
+                              : status === 'partial'
+                              ? `Parțial · ${formatPoints(points)} p`
+                              : `Greșit · 0 p`}
+                          </span>
+                        </div>
+                      </div>
+
+                      <h4 className="font-medium leading-relaxed text-[#1C1917] dark:text-[#F5F2EB] text-justify">
+                        {item.question}
+                      </h4>
+
+                      <div className="space-y-1.5">
+                        {item.options.map((optText, idx) => {
+                          const isCorrectOpt = item.correctIndices.includes(idx);
+                          const isSelectedOpt = selected.includes(idx);
+
+                          let rowStyle =
+                            'bg-[#FBF9F5] dark:bg-[#25211D] border-[#EBE5DA] dark:border-[#332D27] text-[#44403C] dark:text-[#D6CFC4]';
+                          if (isCorrectOpt) {
+                            rowStyle =
+                              'bg-[#ECFDF5] dark:bg-[#064E3B]/40 border-[#A7F3D0] dark:border-[#047857] text-[#14532D] dark:text-[#A7F3D0] font-medium';
+                          } else if (isSelectedOpt && !isCorrectOpt) {
+                            rowStyle =
+                              'bg-[#FEF2F2] dark:bg-[#7F1D1D]/35 border-[#FECACA] dark:border-[#991B1B] text-[#991B1B] dark:text-[#FECACA]';
+                          }
+
+                          return (
+                            <div
+                              key={idx}
+                              className={`flex items-start justify-between gap-3 px-3.5 py-2.5 rounded-md border ${rowStyle}`}
+                            >
+                              <div className="flex items-baseline gap-2.5 min-w-0 flex-1">
+                                <span className="font-semibold shrink-0">
+                                  {OPTION_LETTERS[idx]})
+                                </span>
+                                <span className="flex-1 min-w-0 break-words leading-relaxed text-justify">
+                                  {optText}
+                                </span>
+                              </div>
+                              <span className="shrink-0 pt-0.5 font-medium">
+                                {isCorrectOpt && isSelectedOpt
+                                  ? 'Corect · Ales'
+                                  : isCorrectOpt
+                                  ? 'Variantă corectă'
+                                  : isSelectedOpt
+                                  ? 'Ales greșit'
+                                  : ''}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="bg-[#F2EDE4] dark:bg-[#25211D] border border-[#DED7CA] dark:border-[#332D27] rounded-md p-4 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#57534E] dark:text-[#B8B0A4]">
+                          <span>
+                            <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
+                              Răspuns:
+                            </strong>{' '}
+                            {correctLetters}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
+                              Selecția ta:
+                            </strong>{' '}
+                            {userLetters}
+                          </span>
+                        </div>
+                        <p className="text-[#292524] dark:text-[#E7E2D8] leading-relaxed pt-1 text-justify">
+                          {item.explanation}
+                        </p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
 
         {/* Final Score & Explained Solutions */}
@@ -1024,9 +1202,9 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                   Renunțare la sesiune
                 </h2>
                 <p className="leading-relaxed text-[#44403C] dark:text-[#D6CFC4] text-justify">
-                  Atenție! Evaluarea nu s-a încheiat. Dacă părăsiți pagina acum,
-                  răspunsurile bifate și timpul rămas vor fi pierdute. Doriți să
-                  continuați?
+                  Atenție! Evaluarea nu s-a încheiat. Dacă renunțați acum, se va opri
+                  sesiunea și vi se vor afișa imediat punctajul acumulat și explicațiile
+                  complete. Doriți să continuați?
                 </p>
               </div>
             </div>
